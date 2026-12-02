@@ -1,11 +1,13 @@
 const { app, BrowserWindow, globalShortcut, Tray, Menu, nativeImage, ipcMain, session } = require('electron');
 const path = require('path');
+const http = require('http');
 const isDev = require('electron-is-dev');
 const { spawn } = require('child_process');
 
 let mainWindow;
 let tray;
 let isQuitting = false;
+let pythonProcess = null;
 let dashboardProcess = null;
 
 function ensureOllama() {
@@ -23,11 +25,11 @@ function ensureOllama() {
 function startBackend() {
   const pythonPath = path.join(__dirname, 'venv', 'Scripts', 'python.exe');
   console.log('Starting Python backend...');
-  
+
   pythonProcess = spawn(pythonPath, ['-m', 'core.main'], {
     cwd: __dirname,
-    env: { 
-      ...process.env, 
+    env: {
+      ...process.env,
       PYTHONUNBUFFERED: '1',
       PYTHONPATH: __dirname
     }
@@ -39,13 +41,13 @@ function startBackend() {
 
 function startDashboard() {
   if (!isDev) return;
-  
+
   console.log('Starting Dashboard (Next.js)...');
   const dashboardPath = path.join(__dirname, 'apps', 'web');
-  
+
   // Use npm.cmd on Windows
   const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  
+
   dashboardProcess = spawn(npmCmd, ['run', 'dev'], {
     cwd: dashboardPath,
     shell: true
@@ -83,11 +85,33 @@ function createWindow() {
     }
   });
 
-  const startURL = isDev 
-    ? 'http://localhost:3000' 
+  const startURL = isDev
+    ? 'http://localhost:3000'
     : `file://${path.join(__dirname, './out/index.html')}`;
 
-  mainWindow.loadURL(startURL);
+  function loadWhenReady() {
+    if (!isDev) {
+      mainWindow.loadURL(startURL);
+      return;
+    }
+    const req = http.get(startURL, () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.loadURL(startURL);
+      }
+    });
+    req.on('error', () => {
+      setTimeout(loadWhenReady, 500);
+    });
+    req.end();
+  }
+
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode) => {
+    if (isDev && errorCode !== -3) {
+      setTimeout(loadWhenReady, 500);
+    }
+  });
+
+  loadWhenReady();
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
@@ -109,23 +133,23 @@ function createWindow() {
 function createTray() {
   const iconPath = path.join(__dirname, 'assets/icon.png');
   const icon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
-  
+
   tray = new Tray(icon);
   const contextMenu = Menu.buildFromTemplate([
-    { 
-      label: 'Show O.V.I.', 
+    {
+      label: 'Show O.V.I.',
       click: () => {
         mainWindow.show();
         mainWindow.focus();
-      } 
+      }
     },
     { type: 'separator' },
-    { 
-      label: 'Quit O.V.I.', 
+    {
+      label: 'Quit O.V.I.',
       click: () => {
         isQuitting = true;
         app.quit();
-      } 
+      }
     }
   ]);
 
