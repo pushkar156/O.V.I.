@@ -32,7 +32,7 @@ async def test_event_loop_not_blocked_by_voice_logic():
     Verifies that the server remains responsive during a simulated voice task.
     """
     # Mock STT to simulate a background thread task
-    with patch("core.voice.stt.STTManager._sync_transcribe", return_value="hello"):
+    with patch("core.voice.stt.WhisperModel"), patch("core.voice.stt.STTManager._sync_transcribe", return_value="hello"):
         from core.voice.stt import get_stt_manager
         stt = get_stt_manager()
         

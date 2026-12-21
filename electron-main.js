@@ -1,7 +1,18 @@
 const { app, BrowserWindow, globalShortcut, Tray, Menu, nativeImage, ipcMain, session } = require('electron');
 const path = require('path');
 const http = require('http');
-const isDev = require('electron-is-dev');
+const chatTest = process.argv.includes('--ovi-chat-test');
+const isDev = chatTest || require('electron-is-dev');
+if (chatTest) {
+  if (process.env.OVI_CHAT_TEST !== '1' || !process.env.OVI_TEST_PROFILE) {
+    console.error('Start the desktop test with scripts/test_desktop_chat.py');
+    process.exit(1);
+  }
+  app.setPath('userData', process.env.OVI_TEST_PROFILE);
+  app.commandLine.appendSwitch('disable-background-networking');
+  app.commandLine.appendSwitch('no-proxy-server');
+  app.commandLine.appendSwitch('host-resolver-rules', 'MAP localhost 127.0.0.1, MAP * ~NOTFOUND');
+}
 const { spawn } = require('child_process');
 
 let mainWindow;
@@ -118,7 +129,7 @@ function createWindow() {
   });
 
   mainWindow.on('close', (event) => {
-    if (!isQuitting) {
+    if (!isQuitting && !chatTest) {
       event.preventDefault();
       mainWindow.hide();
     }
@@ -177,6 +188,20 @@ function registerHotkeys() {
 }
 
 app.on('ready', () => {
+  if (chatTest) {
+    const ses = session.defaultSession;
+    ses.setPermissionCheckHandler(() => false);
+    ses.setPermissionRequestHandler((_wc, _permission, done) => done(false));
+    ses.webRequest.onBeforeRequest(({ url }, done) => {
+      done({ cancel: !/^(https?|ws):\/\/localhost:(3000|8000)\//.test(url) });
+    });
+    createWindow();
+    mainWindow.webContents.setAudioMuted(true);
+    mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    require('./scripts/chat-probe')(mainWindow.webContents)
+      .then(() => app.exit(0), err => { console.error(err); app.exit(1); });
+    return;
+  }
   ensureOllama();
   startBackend();
   startDashboard();

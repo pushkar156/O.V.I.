@@ -33,12 +33,10 @@ pip install -r requirements.txt
 Install dependencies for both the Electron frame and the Next.js HUD:
 ```powershell
 # 1. Install Electron dependencies (Root)
-npm install
-
-# 2. Install HUD dependencies (Dashboard)
-cd dashboard
-npm install
-cd ..
+npm ci
+npm ci --prefix apps/web
+# Optional mobile build
+npm ci --prefix apps/mobile
 ```
 
 
@@ -78,44 +76,29 @@ ollama run qwen2.5:7b "Are you ready, Sentinel?"
 
 ---
 
-## 🛡️ Step 2: Ignite the Core (Administrator Mode)
-To allow O.V.I. to control system processes, manage power (Shutdown/Sleep), and interact with other apps, the backend **must** run with Administrator privileges.
+## Step 2 — Verify the checkout
 
-### **The Easy Way (Recommended)**
-1. Navigate to the project root: `.../Ovi`.
-2. **Right-click** `start_sentinel_admin.bat`.
-3. Select **"Run as Administrator"**.
+Use Python 3.12 on Windows and the virtual environment created above. The smoke test requires a local qwen3.5:4b model and free ports 3000 and 8000. It runs a stateless turn in an isolated Electron profile without activating voice, tools or personal memory.
 
-### **The Manual Way**
-1. Open **PowerShell** as Administrator.
-2. Navigate to the drive and folder:
-   ```powershell
-   E:
-   cd "E:\Pushkar\Personal Projects\Ovi"
-   python -m core.main
-   ```
-
-
----
-
-## 🖥️ Step 3: Launch the HUD (Dashboard & Desktop)
-The visual interface consists of the Next.js Dashboard and the Electron desktop frame.
-
-### **1. Start the Frontend Server**
-Open a terminal in the root and run:
 ```powershell
-cd dashboard
-npm run dev
+venv/Scripts/python.exe -m pip install -r requirements-test.txt
+venv/Scripts/python.exe -B -m pytest tests
+venv/Scripts/python.exe -B -m tests.verify_memory_save
+venv/Scripts/python.exe -B scripts/test_desktop_chat.py
+npm run build --prefix apps/web
 ```
-*This starts the Dashboard at http://localhost:3000.*
 
-### **2. Launch the Desktop Frame**
-In a **second terminal** (ensure you are in the project root), run:
+## Step 3 — Normal desktop startup
+
+Run the following from the project root. Electron starts the backend and dashboard. Leave ports 3000 and 8000 free. Normal startup uses persistent data and can download and activate wake-word components. The separate OVI.bat launcher requests elevation, stops processes on those ports and synchronizes dependencies.
+
 ```powershell
+$env:SERVER_HOST = "127.0.0.1"
+$env:DEFAULT_MODEL = "qwen3.5:4b"
 npm run electron
 ```
 
-*This wraps the dashboard in the native Sentinel glass frame and initializes the system tray.*
+Agent connections remain disabled until you configure a unique private OVI_TOKEN. Replace any earlier public development default. Keep secrets out of Git.
 
 ---
 

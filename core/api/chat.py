@@ -1,17 +1,21 @@
+import os
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from loguru import logger
 
 from core.llm.ollama_client import ollama_client
-from core.llm.prompt_builder import prompt_builder
-from core.llm.tool_router import tool_router
-from core.tools import get_tool_definitions
-from core.memory.short_term import memory_manager
-from core.memory.long_term import long_term_memory
-from core.agents.agent_registry import agent_registry
-from core.personality.routines import routine_manager
-from core.memory.sentinel import sentinel
+
+CHAT_TEST = os.environ.get("OVI_CHAT_TEST") == "1"
+if not CHAT_TEST:
+    from core.llm.prompt_builder import prompt_builder
+    from core.llm.tool_router import tool_router
+    from core.tools import get_tool_definitions
+    from core.memory.short_term import memory_manager
+    from core.memory.long_term import long_term_memory
+    from core.agents.agent_registry import agent_registry
+    from core.personality.routines import routine_manager
+    from core.memory.sentinel import sentinel
 
 router = APIRouter(prefix="/api/chat", tags=["Chat"])
 
@@ -39,6 +43,11 @@ async def chat_endpoint(request: ChatRequest):
     """
     logger.info(f"Received chat request: {request.message}")
     import uuid
+    if CHAT_TEST:
+        # A single stateless turn. No user history, tool routing or background tasks.
+        reply = await ollama_client.chat([{"role": "user", "content": request.message}])
+        return ChatResponse(response=reply["content"], tools_used=[], conversation_id=str(uuid.uuid4()))
+
     # If no ID provided, try to find the most recent active session for this 'user'
     # For now, we'll stick to a stricter check: if not provided, generate ONE and keep it.
     conv_id = request.conversation_id
@@ -54,12 +63,12 @@ async def chat_endpoint(request: ChatRequest):
     online_agents = agent_registry.get_online_agents()
     context["agents"] = online_agents
     context["agent_count"] = len(online_agents)
-    
+
     # 1.5 Fetch Proactive Context (3.3)
     recalled_context = await sentinel.get_proactive_context(request.message)
     if recalled_context:
         context["preferences"] = recalled_context
-    
+
     tool_defs = get_tool_definitions()
     system_prompt = prompt_builder.build_system_prompt(tools=tool_defs, context=context)
     
