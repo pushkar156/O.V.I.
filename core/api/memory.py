@@ -1,12 +1,12 @@
-from fastapi import APIRouter
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException
+from pydantic import AliasChoices, BaseModel, Field
 from typing import Optional, Dict, Any
 from core.memory.long_term import long_term_memory
 
 router = APIRouter(prefix="/api/memory", tags=["Memory"])
 
 class MemoryRequest(BaseModel):
-    text: str
+    text: str = Field(validation_alias=AliasChoices("text", "content"))
     category: Optional[str] = "fact"
     metadata: Optional[Dict[str, Any]] = {}
 
@@ -23,11 +23,13 @@ async def get_memory_stats():
 @router.post("")
 async def store_memory_endpoint(request: MemoryRequest):
     """Manually imprint a fact or preference into O.V.I.'s long-term memory."""
-    await long_term_memory.store_memory(
+    saved = await long_term_memory.store_memory(
         text=request.text, 
         category=request.category, 
         metadata=request.metadata
     )
+    if not saved:
+        raise HTTPException(status_code=503, detail="Memory save failed. Check the local embedding model and memory store.")
     return {"status": "success", "message": "Memory imprinted successfully."}
 
 @router.get("/search")

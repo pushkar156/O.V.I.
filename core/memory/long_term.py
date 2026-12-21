@@ -1,6 +1,7 @@
 import chromadb
 from chromadb.config import Settings
 import time
+from uuid import uuid4
 from typing import List, Dict, Any, Optional
 from loguru import logger
 import os
@@ -31,18 +32,18 @@ class LongTermMemory:
             metadata={"hnsw:space": "cosine"}
         )
 
-    async def store_memory(self, text: str, category: str = "fact", metadata: Dict[str, Any] = {}):
-        """Embed and store a memory snippet."""
+    async def store_memory(self, text: str, category: str = "fact", metadata: Optional[Dict[str, Any]] = None) -> bool:
+        """Report success only after Chroma accepts the embedded memory."""
         try:
             vector = await ollama_client.get_embeddings(text)
             if not vector:
-                return
+                return False
                 
-            mem_id = f"{category}_{int(time.time())}"
+            mem_id = f"{category}_{uuid4().hex}"
             final_metadata = {
                 "category": category,
                 "timestamp": time.time(),
-                **metadata
+                **(metadata or {})
             }
             
             self.memories.add(
@@ -51,9 +52,10 @@ class LongTermMemory:
                 documents=[text],
                 metadatas=[final_metadata]
             )
-            logger.info(f"Stored {category} memory: {text[:50]}...")
+            return True
         except Exception as e:
             logger.error(f"Failed to store memory: {e}")
+            return False
 
     async def recall(self, query: str, limit: int = 5) -> List[Dict[str, Any]]:
         """Find semantically similar memories."""
