@@ -2,9 +2,11 @@ const { app, BrowserWindow, globalShortcut, Tray, Menu, nativeImage, ipcMain, se
 const path = require('path');
 const http = require('http');
 const chatTest = process.argv.includes('--ovi-chat-test');
-const isDev = chatTest || require('electron-is-dev');
-if (chatTest) {
-  if (process.env.OVI_CHAT_TEST !== '1' || !process.env.OVI_TEST_PROFILE) {
+const localDesktop = process.argv.includes('--ovi-local');
+const isolated = chatTest || localDesktop;
+const isDev = isolated || require('electron-is-dev');
+if (isolated) {
+  if ((localDesktop ? process.env.OVI_LOCAL : process.env.OVI_CHAT_TEST) !== '1' || !process.env.OVI_TEST_PROFILE) {
     console.error('Start the desktop test with scripts/test_desktop_chat.py');
     process.exit(1);
   }
@@ -129,7 +131,7 @@ function createWindow() {
   });
 
   mainWindow.on('close', (event) => {
-    if (!isQuitting && !chatTest) {
+    if (!isQuitting && !isolated) {
       event.preventDefault();
       mainWindow.hide();
     }
@@ -188,7 +190,7 @@ function registerHotkeys() {
 }
 
 app.on('ready', () => {
-  if (chatTest) {
+  if (isolated) {
     const ses = session.defaultSession;
     ses.setPermissionCheckHandler(() => false);
     ses.setPermissionRequestHandler((_wc, _permission, done) => done(false));
@@ -198,7 +200,7 @@ app.on('ready', () => {
     createWindow();
     mainWindow.webContents.setAudioMuted(true);
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    require('./scripts/chat-probe')(mainWindow.webContents)
+    if (chatTest) require('./scripts/chat-probe')(mainWindow.webContents)
       .then(() => app.exit(0), err => { console.error(err); app.exit(1); });
     return;
   }

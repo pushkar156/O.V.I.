@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "apps/web"
 HOST = "127.0.0.1"
 MODEL = "qwen3.5:4b"
+PORTS = (3000, 8000)
 
 
 @contextmanager
@@ -70,27 +71,31 @@ def ready(child, port, path):
 
 
 @contextmanager
-def chat_server():
+def chat_server(local=False):
     # Mount the real chat route alone. core.main starts audio and device services.
     from fastapi import FastAPI
     from fastapi.middleware.cors import CORSMiddleware
     import uvicorn
-    from core.api import chat
-    app = FastAPI()
-    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000"],
-                       allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
     turns = []
+    if local:
+        from core.local_app import create_app
+        app = create_app()
+    else:
+        from core.api import chat
+        app = FastAPI()
+        app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000"],
+                           allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
-    @app.post("/api/chat")
-    async def record(request: chat.ChatRequest):
-        result = await chat.chat_endpoint(request)
-        turns.append((request.message, result.response))
-        print("FastAPI turn:", turns[-1], flush=True)
-        return result
+        @app.post("/api/chat")
+        async def record(request: chat.ChatRequest):
+            result = await chat.chat_endpoint(request)
+            turns.append((request.message, result.response))
+            print("FastAPI turn:", turns[-1], flush=True)
+            return result
 
-    @app.get("/health")
-    def health():
-        return {"model": MODEL}
+        @app.get("/health")
+        def health():
+            return {"model": MODEL}
 
     server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=8000))
     thread = threading.Thread(target=server.run, daemon=True)
@@ -109,7 +114,15 @@ def chat_server():
         thread.join(5)
 
 
-def run(work):
+def select_model(models, name):
+    for model in models:
+        if (model["name"] == name and not model.get("remote_host")
+                and not model.get("remote_model") and "cloud" not in name.lower()):
+            return name
+    raise RuntimeError(f"Model {name} is unavailable locally. Choose an installed model from ollama list.")
+
+
+def run(work, *, local=False, model=MODEL, storage=None, probe=False):
     # Keep all generated files in a fresh sibling of the installed node_modules.
     for name in ("next.config.mjs", "package.json", "postcss.config.js",
                  "tailwind.config.ts", "tsconfig.json", "next-env.d.ts"):
@@ -117,13 +130,14 @@ def run(work):
     shutil.copytree(WEB / "src", work / "src")
     profile = work / "profile"
     profile.mkdir()
-    db = work / "chat.db"
+    db = (storage or work) / "chat.db"
     with socket.socket() as sock:
         sock.bind((HOST, 0))
         address = f"{HOST}:{sock.getsockname()[1]}"
     os.environ.update(
-        OVI_CHAT_TEST="1", NEXT_PUBLIC_OVI_CHAT_TEST="1", OVI_TEST_PROFILE=str(profile),
-        MEMORY_DB_PATH=str(db), DEFAULT_MODEL=MODEL, OLLAMA_NUM_CTX="2048",
+        OVI_CHAT_TEST="0" if local else "1", NEXT_PUBLIC_OVI_CHAT_TEST="1",
+        OVI_LOCAL="1" if local else "0", NEXT_PUBLIC_OVI_LOCAL="1" if local else "0", OVI_TEST_PROFILE=str(profile),
+        MEMORY_DB_PATH=str(db), DEFAULT_MODEL=model, OLLAMA_NUM_CTX="2048",
         OLLAMA_HOST=address, OLLAMA_URL="http://" + address, OLLAMA_NO_CLOUD="1",
         OLLAMA_NOPRUNE="1", NO_PROXY="*", CI="1", NEXT_TELEMETRY_DISABLED="1",
         NEXT_IGNORE_INCORRECT_LOCKFILE="1", npm_config_offline="true",
@@ -132,32 +146,41 @@ def run(work):
     os.chdir(work)
     sys.path.insert(0, str(ROOT))
     with desktop_processes() as start:
-        ollama = start("ollama", "serve", cwd=work)
+        ollama = start("ollama", "serve")
         models = json.loads(ready(ollama, int(address.split(":")[1]), "/api/tags"))
-        if not any(m["name"] == MODEL and not m.get("remote_host") and
-                   not m.get("remote_model") for m in models["models"]):
-            raise RuntimeError("Local Qwen 3.5 4B unavailable")
-        print("Local model:", MODEL, flush=True)
-        with chat_server() as turns:
+        print("Local model:", select_model(models["models"], model), flush=True)
+        with chat_server(local) as turns:
             web = start("node", WEB / "node_modules/next/dist/bin/next",
                         "dev", "-H", HOST, "-p", "3000", cwd=work)
             ready(web, 3000, "/")
             desktop = start(ROOT / "node_modules/electron/dist/electron.exe",
-                            ROOT, "--ovi-chat-test", "--user-data-dir=" + str(profile))
+                            ROOT, "--ovi-local" if local else "--ovi-chat-test",
+                            *(["--ovi-chat-test"] if probe else []), "--user-data-dir=" + str(profile))
+            if local and not probe:
+                if desktop.wait():
+                    raise RuntimeError("Electron exited unexpectedly")
+                return
             code = desktop.wait(timeout=125)
             marker = profile / "rendered.txt"
-            if (code or turns != [("Reply with only the word OK.", "OK")]
+            if (code or (not local and turns != [("Reply with only the word OK.", "OK")])
                     or not marker.is_file() or marker.read_text() != "OK"):
                 raise RuntimeError(f"Desktop chat failed (Electron exit {code})")
-            print("PASS: Electron V3 composer -> FastAPI -> Qwen -> rendered OK", flush=True)
+            print("PASS: Electron composer -> FastAPI -> local model -> rendered OK", flush=True)
+
+
+def launch(**options):
+    for port in PORTS:
+        with socket.socket() as check:
+            try:
+                check.bind((HOST, port))
+            except OSError as exc:
+                raise OSError(f"Cannot use local port {port}. Existing services were left running.") from exc
+    with tempfile.TemporaryDirectory(dir=WEB, prefix=".ovi-test-") as directory:
+        try:
+            run(Path(directory), **options)
+        finally:
+            os.chdir(ROOT)
 
 
 if __name__ == "__main__":
-    for port in (3000, 8000):
-        with socket.socket() as check:
-            check.bind((HOST, port))
-    with tempfile.TemporaryDirectory(dir=WEB, prefix=".ovi-test-") as directory:
-        try:
-            run(Path(directory))
-        finally:
-            os.chdir(ROOT)
+    launch()

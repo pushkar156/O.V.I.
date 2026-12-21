@@ -88,6 +88,14 @@ venv/Scripts/python.exe -B scripts/test_desktop_chat.py
 npm run build --prefix apps/web
 ```
 
+## Local chat without voice or system tools
+
+From a prepared Windows checkout run `venv/Scripts/python.exe -B scripts/start_local.py --model qwen3.5:4b`.
+Choose an exact installed tag from `ollama list`. The default is qwen3.5:4b.
+Add `--probe` for an isolated synthetic turn. Close the window to stop this run.
+The launcher checks ports 3000 and 8000, uses a private loopback Ollama instance,
+and isolates the Next build and Electron profile. It never clears occupied ports or runs dependency sync.
+
 ## Step 3 — Normal desktop startup
 
 Run the following from the project root. Electron starts the backend and dashboard. Leave ports 3000 and 8000 free. Normal startup uses persistent data and can download and activate wake-word components. The separate OVI.bat launcher requests elevation, stops processes on those ports and synchronizes dependencies.
