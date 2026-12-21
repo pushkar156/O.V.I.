@@ -246,7 +246,7 @@ export function OVIDesktopShell() {
           const id = await streamTurn(text, conversationId, controller.signal, part => {
             answer += part;
             display(answer);
-          });
+          }, toast);
           if (active.current !== controller) return;
           if (id === null) {
             await refreshMemories();
@@ -322,7 +322,7 @@ export function OVIDesktopShell() {
 
       later(() => streamReply(uid + 2, fallbackReply), delay);
     },
-    [conversationId, later, streamReply, refreshMemories]
+    [conversationId, later, streamReply, refreshMemories, toast]
   );
 
   const onMic = useCallback(async () => {

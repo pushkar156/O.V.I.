@@ -2,7 +2,14 @@
 const { setTimeout: pause } = require('node:timers/promises');
 
 module.exports = async function verify(contents, run, stage) {
-  const replies = () => run("Array.from(document.querySelectorAll('[data-assistant-message] p'), p => p.innerText.trim())");
+  await run(`(() => {
+    const label = document.createElement('div');
+    label.textContent = 'Automated test · Temporary data · Please leave this window untouched';
+    label.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:#ffc977;color:#151520;text-align:center;z-index:9999;pointer-events:none';
+    document.body.appendChild(label);
+  })()`);
+  // A response can span several paragraphs, lists or headings. Inspect one complete turn.
+  const replies = () => run("Array.from(document.querySelectorAll('[data-assistant-message] > div'), el => el.innerText.trim())");
   async function waitFor(check, reason, attempts = 80) {
     for (let i = 0; i < attempts; i++) {
       if (await check()) return;
@@ -15,19 +22,45 @@ module.exports = async function verify(contents, run, stage) {
     const previous = (await replies()).length;
     await run("document.querySelector('textarea').focus()");
     await contents.insertText(message);
-    await pause(200);
-    for (const type of ['keyDown', 'keyUp']) contents.sendInputEvent({ type, keyCode: 'Enter' });
+    await waitFor(() => run(`document.querySelector('textarea')?.value === ${JSON.stringify(message)} && !!document.querySelector('button[aria-label="Send"]:enabled')`),
+      'Synthetic input did not reach the composer');
+    if (stage.startsWith('profile')) {
+      await run("document.querySelector('button[aria-label=Send]').click()");
+    } else {
+      for (const type of ['keyDown', 'keyUp']) contents.sendInputEvent({ type, keyCode: 'Enter' });
+    }
     await waitFor(async () => (await replies()).length > previous &&
       await run("!!document.querySelector('[role=log][aria-busy=false]')"),
       'Turn did not complete', 520);
     const answer = (await replies()).at(-1);
-    if (!expected.test(answer)) throw Error('Unexpected synthetic answer: ' + answer.slice(0, 180));
+    if (!expected.test(answer)) throw Error('Unexpected answer during ' + stage + ' turn ' + (previous + 1));
   }
 
   if (!await run("!!window.electron && !!document.querySelector('[aria-label=\"Conversation history\"]')")) {
     throw Error('Local Electron history controls missing');
   }
-  if (stage === 'identity') {
+  if (stage === 'profile' || stage === 'profile-return') {
+    await waitFor(() => run("!!document.querySelector('textarea:not([readonly])')"), 'No composer');
+    if (stage === 'profile') {
+      await waitFor(() => run("!!document.querySelector('.mf-profile input')"), 'No setup');
+      await run("document.querySelector('.mf-profile input').focus()");
+      await contents.insertText('Nila');
+      await pause(200);
+      await run("document.querySelector('.mf-profile .mf-primary').click()");
+      await waitFor(() => run("!document.querySelector('.mf-profile')"), 'Profile not saved');
+      await send('hi', /\S/);
+      await send('what is ur name full form', /Omnipresent Voice Intelligence/i);
+      await send('and what is my name', /Nila/);
+      await send('For this reply only address me as Sky. Say hello to me.', /Sky/);
+      await send('What should you normally call me?', /Nila/);
+    } else {
+      await waitFor(async () => (await replies()).length >= 5, 'Profile history missing');
+      await run("document.querySelector('button[title=\"New session\"]').click()");
+      await waitFor(async () => !(await replies()).length, 'Expected fresh chat');
+      await send('Write a welcome note addressed to me by my preferred name.', /Nila/);
+      await send('माझं नाव काय आहे? मराठीत उत्तर दे.', /(?=.*Nila)(?=.*[\u0900-\u097f])/s);
+    }
+  } else if (stage === 'identity') {
     await waitFor(() => run("!!document.querySelector('textarea:not([readonly])')"), 'Composer did not load');
     await send('hello OVI', /\S/);
     await send('can you tell me ur names fullform', /Omnipresent Voice Intelligence/i);

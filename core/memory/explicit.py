@@ -136,14 +136,25 @@ async def boundary(db):
         ContextBoundary.scope.in_(scopes())))
 
 
-async def context(query):
+async def current_boundary():
+    async with database.AsyncSessionLocal() as db:
+        return await boundary(db)
+
+
+async def context(query, *, skip_lookup=False):
     async with database.AsyncSessionLocal() as db:
         since = await boundary(db)
+        if skip_lookup:
+            return since, []
         rows = (await db.scalars(select(SavedFact).where(
             SavedFact.scope.in_(scopes()), ~SavedFact.id.in_(select(WithheldFact.fact_id))))).all()
     if not rows:
         return since, []
-    vector = await embed(query)
+    try:
+        async with asyncio.timeout(8):
+            vector = await embed(query)
+    except (HTTPException, TimeoutError):
+        return since, None
     ranked = sorted(((cosine(vector, row.vector), row.text) for row in rows), reverse=True)
     return since, [text for score, text in ranked[:4] if score >= 0.55]
 

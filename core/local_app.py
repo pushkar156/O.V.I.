@@ -68,15 +68,23 @@ async def generate(turn):
         if explicit.SECRET.search(turn.message):
             yield event(error="Remove sensitive credentials before sending.")
             return
-        since, facts = await explicit.context(turn.message)
-        active = await profile.current()
-        prefs = profile.Preferences.model_validate({k: v for k, v in active.items() if k != "revision"})
         reply = identity_reply(turn.message)
+        name_query = re.search(r"\bmy (?:preferred )?name\b|\bcall me\b|\bwho am i\b|माझं नाव|माझे नाव|मला काय म्हण", turn.message, re.I)
+        since, facts = await explicit.context(turn.message, skip_lookup=bool(reply or name_query))
+        active = await profile.current()
+        revision = active.pop("revision")
+        prefs = profile.Preferences(**active)
+        if facts is None:
+            yield event(warning="Saved facts unavailable. Using local profile and recent chat.")
+            facts = []
         if prefs.name and reply and reply.startswith("Hello"):
             reply = None
-        if active["revision"]:
+        if revision:
             facts = [fact for fact in facts if not explicit.name_fact(fact)]
         history = await memory_manager.get_history(cid, source=explicit.source(), since=since)
+        if await explicit.current_boundary() != since:
+            yield event(error="Profile or memory changed. Retry this message.")
+            return
     except HTTPException as exc:
         yield event(error=exc.detail)
         return

@@ -93,6 +93,35 @@ npm run build --prefix apps/web
 ## Local chat without voice or system tools
 
 From a prepared Windows checkout run `venv/Scripts/python.exe -B scripts/start_local.py --model qwen3.5:4b`.
+
+### Personal profiles in the local desktop
+
+Confirm a preferred name in a new chat or skip setup. Settings lets you edit the name,
+language, tone, response length and technical level. Choose **Save profile** after editing
+or clearing the name. Reset requires confirmation. Changes apply to subsequent requests.
+The local model receives these preferences separately from recent messages and optional
+saved facts. No model training is required. A one-turn nickname leaves the profile intact.
+
+The default profile, history and facts live in `data/local/chat.db`. Changing the name
+keeps original transcripts and facts visible while excluding older conversation context
+and superseded name references from model retrieval. Use Memory to review or remove
+old facts. If retrieval is unavailable the app can still use the profile, but new fact
+writes require the local embedding model.
+
+- Use `--profile demo` for an independent persistent database under `data/local/profiles/user-demo/`.
+- Use `--guest` for a fresh temporary database removed on normal exit. Guest sessions
+  cannot save lasting profiles or memories. A crash may leave temporary files behind.
+- Omit both options to reopen the default profile. Close and relaunch to switch.
+  These databases share a Windows account and provide no separate login or encryption.
+- `--project NAME` scopes chats and project facts inside a profile. It grants no file access.
+
+For an isolated desktop check, run `venv/Scripts/python.exe -B scripts/verify_profile.py SECOND_TAG`
+with a second installed local chat model tag. This launches two temporary test windows,
+changes model between launches and checks the saved name in English and Marathi.
+Run `venv/Scripts/python.exe -B scripts/verify_local_restart.py` separately for memory recovery.
+
+### Local startup behavior
+
 Choose an exact installed tag from `ollama list`. The default is qwen3.5:4b.
 Add `--probe` for an isolated synthetic turn. Close the window to stop this run.
 The local launcher chooses free loopback ports, uses a private loopback Ollama instance,
