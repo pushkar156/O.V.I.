@@ -9,6 +9,7 @@ import type { ChatMessage } from "./types";
 import { Preview, PreviewSidebar, Ribbon } from "./FusionPreviews";
 import "./fusion.css";
 
+const guest = process.env.NEXT_PUBLIC_OVI_GUEST === "1";
 const tabs = [
   ["Chat", "msg"], ["Coding", "code"], ["Voice", "mic"], ["Screen", "monitor"],
   ["Memory", "db"], ["Settings", "sliders"],
@@ -82,8 +83,8 @@ function Chat({ data, draft, edit, settings }: {
       }}>
       {loading ? <p role="status">Opening conversation…</p> : !messages.length ?
         <div className="mf-center"><Mark/><h2>What’s on your mind?</h2>
-          <p>Ask a question or start with “Remember this” to save a fact.</p>
-          <ProfileEditor setup/>
+          {!guest && <p>Ask a question or start with “Remember this” to save a fact.</p>}
+          {guest ? <p>Guest chat · Temporary history is removed when you close the app.</p> : <ProfileEditor setup/>}
         </div> : messages.map(m => m.role === "user" ?
           <div key={m.id} className="mf-bubble">{m.text}</div> :
           m.role === "assistant" && <article key={m.id} data-assistant-message="">
@@ -158,7 +159,7 @@ export function FusionDesktop(props: Props) {
         title="Toggle sidebar" onClick={() => collapse(!collapsed)}><Mark/><span>OVI</span></button>
       <nav className="mf-glass no-drag" aria-label="Workspaces">{tabs.slice(0,4).map(tab)}</nav>
       <div className="mf-window no-drag">
-        <span role="status" className={online ? "mf-online" : ""}>{online ? "Local" : "Offline"}</span>
+        <span role="status" className={online ? "mf-online" : ""}>{guest ? "Guest" : online ? "Local" : "Offline"}</span>
         {electron && <>
           <button title="Minimize" onClick={() => window.electron.minimize()}><Icon n="minus"/></button>
           <button title="Maximize or restore" onClick={() => window.electron.toggleMaximize()}>□</button>
@@ -186,7 +187,7 @@ export function FusionDesktop(props: Props) {
             </div>
           </>}
         </div>
-        <footer>{tabs.slice(4).map((item,i) => tab(item,i+4))}</footer>
+        <footer>{tabs.slice(guest ? 5 : 4).map((item,i) => tab(item,i+4))}</footer>
       </aside>}
       <main>
         <Ribbon/>
@@ -196,7 +197,10 @@ export function FusionDesktop(props: Props) {
           page === "Settings" ? <>
             <div className="mf-heading"><h1>Settings</h1></div>
             <div className="mf-settings">
-              <ProfileEditor/>
+              {!guest && <ProfileEditor/>}
+              <h3>{guest ? "Temporary guest session" : "Separate profiles"}</h3>
+              <p>Close OVI and launch with <code>--guest</code> for a disposable chat or <code>--profile ID</code> for a separate local history.
+                Omit both options to return to the original profile. Profiles share this Windows account.</p>
               <h3>Appearance</h3>
               <button className="mf-outline" onClick={() => setLight(!light)}>
                 <Icon n={light ? "moon" : "sun"}/>Switch to {light ? "dark" : "light"} mode for this session</button>
@@ -215,7 +219,7 @@ export function FusionDesktop(props: Props) {
         onKeyDown={e => {
           if (e.key === "Enter") palette.current?.querySelector<HTMLButtonElement>("button[data-page]")?.click();
         }}/>
-      {tabs.filter(([name]) => name.toLowerCase().includes(filter.toLowerCase())).map(([name, icon]) =>
+      {tabs.filter(([name]) => !(guest && name === "Memory") && name.toLowerCase().includes(filter.toLowerCase())).map(([name, icon]) =>
         <button key={name} data-page={name} onClick={() => { palette.current?.close(); navigate(name); }}><Icon n={icon}/>{name}</button>)}
       <button onClick={() => palette.current?.close()}>Close</button>
     </dialog>

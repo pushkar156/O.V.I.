@@ -1,5 +1,7 @@
 """Local installation preferences. Never import a user's name from source defaults."""
 import unicodedata
+import os
+import re
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -8,7 +10,7 @@ from sqlalchemy import select, text as sql
 from sqlalchemy.exc import SQLAlchemyError
 
 from core.memory import database, explicit
-from core.memory.schema import LocalProfile, SavedFact
+from core.memory.schema import LocalProfile, SavedFact, WithheldFact
 
 router = APIRouter(prefix="/api/profile")
 
@@ -52,6 +54,8 @@ async def current():
 
 @router.post("")
 async def save(update: Update):
+    if os.getenv("OVI_GUEST") == "1":
+        raise HTTPException(403, "Guest sessions cannot save profiles.")
     try:
         async with database.AsyncSessionLocal.begin() as db:
             # Serialize profile edits from separate desktop launches.
@@ -65,6 +69,11 @@ async def save(update: Update):
                     if any(explicit.name_fact(text) for text in rows):
                         raise HTTPException(409, "A saved fact describes your name. Confirm that Profile takes precedence.")
                 await explicit.invalidate(db, "personal")
+                if old.name:
+                    former = re.compile(r"(?<!\w)" + re.escape(old.name) + r"(?!\w)", re.I)
+                    for row in await db.scalars(select(SavedFact)):
+                        if former.search(row.text):
+                            await db.merge(WithheldFact(fact_id=row.id))
             values = update.model_dump(exclude={"revision", "confirm_conflict"})
             await db.merge(LocalProfile(id=1, preferences=values, revision=revision + 1))
         return dict(**values, revision=revision + 1)

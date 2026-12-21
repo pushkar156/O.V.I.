@@ -19,6 +19,7 @@ export function ProfileEditor({ setup = false }: { setup?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [reset, setReset] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -28,12 +29,12 @@ export function ProfileEditor({ setup = false }: { setup?: boolean }) {
     return () => controller.abort();
   }, []);
 
-  async function save(next: Profile) {
+  async function save(next: Profile, confirmed = confirm) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const response = await axios.post<Profile>(endpoint, { ...next, confirm_conflict: confirm }, { timeout: 10000 });
+      const response = await axios.post<Profile>(endpoint, { ...next, confirm_conflict: confirmed }, { timeout: 10000 });
       setData(response.data);
       setSaved(true);
       setConfirm(false);
@@ -49,6 +50,8 @@ export function ProfileEditor({ setup = false }: { setup?: boolean }) {
   return <form className="mf-profile" onSubmit={e => { e.preventDefault(); save(data); }}>
     <strong>{setup ? "What should OVI call you?" : "Personal profile"}</strong>
     <p>Saved on this device only. You can change it in Settings.</p>
+    {!setup && <p>Changing or clearing a name excludes earlier context from future answers.
+      Original chats and saved facts stay visible. Manage facts in Memory.</p>}
     <label>Preferred name
       <input value={data.name} maxLength={64} disabled={busy} autoComplete="off"
         onChange={e => { setData({...data, name:e.target.value}); setConfirm(false); setSaved(false); }}/>
@@ -66,7 +69,18 @@ export function ProfileEditor({ setup = false }: { setup?: boolean }) {
     <div className="mf-actions">
       <button className="mf-primary" disabled={busy || (setup && !data.name.trim())}>{busy ? "Saving…" : confirm ? "Confirm profile priority" : "Save profile"}</button>
       {setup && <button type="button" disabled={busy} onClick={() => save({...data,name:""})}>Skip</button>}
+      {!setup && <>
+        <button type="button" disabled={busy} onClick={() => { setData({...data,name:""}); setSaved(false); setConfirm(false); }}>Clear name</button>
+        <button type="button" disabled={busy} onClick={() => setReset(!reset)}>Reset profile</button>
+      </>}
     </div>
+    {reset && <div className="mf-actions">
+      <button type="button" disabled={busy} className="mf-outline" onClick={() => {
+        setReset(false);
+        save({name:"", revision:data.revision, tone:"Warm", language:"Match message", length:"Balanced",
+          level:"Adaptive"}, true);
+      }}>Confirm reset of name and style</button>
+    </div>}
     {error ? <p role="alert">{error}</p> : saved && <p role="status">Profile saved</p>}
   </form>;
 }

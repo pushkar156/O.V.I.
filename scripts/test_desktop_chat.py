@@ -136,6 +136,9 @@ def run(work, *, local=False, model=MODEL, storage=None, probe=False, stage=""):
         raise ValueError("Restart checks require an isolated local probe")
     os.environ["OVI_RESTART_STAGE"] = stage
     db = (storage or work) / "chat.db"
+    guest = local and os.getenv("OVI_GUEST") == "1"
+    if guest and storage is not None:
+        raise ValueError("Guest sessions require temporary storage")
     with socket.socket() as sock, socket.socket() as web_socket, socket.socket() as api_socket:
         sock.bind((HOST, 0))
         address = f"{HOST}:{sock.getsockname()[1]}"
@@ -146,6 +149,7 @@ def run(work, *, local=False, model=MODEL, storage=None, probe=False, stage=""):
             web_port = web_socket.getsockname()[1]
             api_port = api_socket.getsockname()[1]
     os.environ.update(
+        NEXT_PUBLIC_OVI_GUEST="1" if guest else "0",
         OVI_WEB_PORT=str(web_port), NEXT_PUBLIC_OVI_API_PORT=str(api_port),
         OVI_CHAT_TEST="0" if local else "1", NEXT_PUBLIC_OVI_CHAT_TEST="1",
         OVI_LOCAL="1" if local else "0", NEXT_PUBLIC_OVI_LOCAL="1" if local else "0", OVI_TEST_PROFILE=str(profile),

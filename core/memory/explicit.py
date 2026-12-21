@@ -12,7 +12,7 @@ from sqlalchemy import select, func
 
 from core.llm.ollama_client import ollama_client
 from core.memory import database
-from core.memory.schema import ContextBoundary, SavedFact
+from core.memory.schema import ContextBoundary, SavedFact, WithheldFact
 
 router = APIRouter(prefix="/api/memory")
 SECRET = re.compile(
@@ -67,6 +67,8 @@ async def listing():
 
 
 async def write(entry, origin, *, fact_id=None):
+    if os.getenv("OVI_GUEST") == "1":
+        raise HTTPException(403, "Guest sessions cannot save memories.")
     text = entry.text.strip()
     if not 1 <= len(text) <= 1000 or SECRET.search(text):
         raise HTTPException(422, "Use a short non-sensitive fact without credentials.")
@@ -79,6 +81,9 @@ async def write(entry, origin, *, fact_id=None):
             db.add(row)
         else:
             row = await find(db, fact_id)
+            withheld = await db.get(WithheldFact, fact_id)
+            if withheld:
+                await db.delete(withheld)
             await invalidate(db, row.scope)
         row.text, row.vector, row.source = text, vector, origin
         row.updated = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -111,6 +116,9 @@ async def edit(fact_id: int, entry: Entry):
 async def forget(fact_id: int):
     async with database.AsyncSessionLocal.begin() as db:
         row = await find(db, fact_id)
+        withheld = await db.get(WithheldFact, fact_id)
+        if withheld:
+            await db.delete(withheld)
         await invalidate(db, row.scope)
         await db.delete(row)
     return {"deleted": fact_id}
@@ -131,7 +139,8 @@ async def boundary(db):
 async def context(query):
     async with database.AsyncSessionLocal() as db:
         since = await boundary(db)
-        rows = (await db.scalars(select(SavedFact).where(SavedFact.scope.in_(scopes())))).all()
+        rows = (await db.scalars(select(SavedFact).where(
+            SavedFact.scope.in_(scopes()), ~SavedFact.id.in_(select(WithheldFact.fact_id))))).all()
     if not rows:
         return since, []
     vector = await embed(query)

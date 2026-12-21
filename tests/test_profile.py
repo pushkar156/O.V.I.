@@ -1,4 +1,5 @@
 import json
+import pytest
 from fastapi.testclient import TestClient
 
 from core.memory import explicit
@@ -55,6 +56,46 @@ def test_style_does_not_change_after_temporary_request(local_store, monkeypatch)
             assert "May" not in system
     with TestClient(local_store) as c:
         assert c.get("/api/profile").json() == dict(preferences, revision=1)
+
+
+def test_clear_prevents_stale_recall(local_store, monkeypatch):
+    seen = []
+
+    async def stream(messages):
+        seen.append(json.dumps(messages))
+        yield "OK"
+
+    async def embed(text):
+        return [1.]
+
+    monkeypatch.setattr(ollama_client, "stream_chat", stream)
+    monkeypatch.setattr(explicit, "embed", embed)
+    with TestClient(local_store) as c:
+        c.post("/api/profile", json=dict(name="Lina", revision=0))
+        c.post("/api/memory", json=dict(text="Lina likes mint"))
+        result = c.post("/api/chat/stream", json=dict(message="This is Lina"))
+        cid = json.loads(result.text.splitlines()[-1])["conversation_id"]
+        for revision, name in [(1, "Sam"), (2, "")]:
+            assert c.post("/api/profile", json=dict(name=name, revision=revision)).is_success
+            c.post("/api/chat/stream", json=dict(message="What is my name?", conversation_id=cid))
+            assert "Lina" not in seen[-1]
+            assert (name or "unknown") in seen[-1]
+        assert "Sam" not in seen[-1]
+        assert c.get("/api/memory").json()["items"]
+        assert len(c.get("/api/chat/history/" + cid).json()) == 6
+
+
+def test_isolated_storage_and_guest(local_store, tmp_path, monkeypatch):
+    from scripts.start_local import profile_storage
+    assert profile_storage(tmp_path, guest=True) is None
+    assert len({profile_storage(tmp_path, name) for name in (None, "A", "B")}) == 3
+    for bad in ("../owner", "a/b", "C:", "abc."):
+        with pytest.raises(ValueError):
+            profile_storage(tmp_path, bad)
+    monkeypatch.setenv("OVI_GUEST", "1")
+    with TestClient(local_store) as c:
+        assert c.post("/api/profile", json=dict(name="Test", revision=0)).status_code == 403
+        assert c.post("/api/memory", json=dict(text="test")).status_code == 403
 
 
 def test_local_setup_and_restart(local_store):

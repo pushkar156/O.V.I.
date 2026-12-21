@@ -55,6 +55,12 @@ class SavedFact(Base):
     updated = Column(DateTime, nullable=False)
 
 
+class WithheldFact(Base):
+    """Keep original records editable without feeding superseded names to the model."""
+    __tablename__ = "withheld_profile_facts"
+    fact_id = Column(Integer, primary_key=True)
+
+
 class LocalProfile(Base):
     """One confirmed profile per isolated desktop database."""
     __tablename__ = "local_profile"
