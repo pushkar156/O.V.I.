@@ -1,7 +1,37 @@
-import pytest
+import json
 from fastapi.testclient import TestClient
 
 from core.memory import explicit
+from core.llm.ollama_client import ollama_client
+
+
+def test_model_receives_confirmed_person_and_history(local_store, monkeypatch):
+    requests = []
+
+    async def stream(messages):
+        requests.append(messages)
+        yield "A model-generated reply"
+
+    monkeypatch.setattr(ollama_client, "stream_chat", stream)
+    with TestClient(local_store) as c:
+        def turn(question, cid=None):
+            result = c.post("/api/chat/stream", json={"message": question, "conversation_id": cid})
+            return json.loads(result.text.splitlines()[-1])["conversation_id"]
+
+        turn("Who am I?")
+        assert "unknown" in requests[-1][0]["content"]
+        c.post("/api/profile", json={"name": "Lina", "revision": 0})
+        cid = turn("hello OVI")
+        turn("and what is my name", cid)
+        turn("Write a welcome note addressed to me")
+        assert len(requests) == 4
+        assert requests[2][1]["content"] == "hello OVI"
+        for request in requests[1:]:
+            system = request[0]["content"]
+            assert "Lina" in system and "Omnipresent Voice Intelligence" in system
+            assert ollama_client.model in system
+            assert "cannot use the microphone" in system
+        assert all("Lina" not in r["content"] for r in c.get("/api/chat/history/" + cid).json())
 
 
 def test_local_setup_and_restart(local_store):
