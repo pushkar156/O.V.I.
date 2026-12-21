@@ -3,9 +3,13 @@
 import React, { useEffect, useState } from "react";
 import { OVIChat } from "@/components/OVIChat";
 import { oviClient } from "@/lib/ovi-client";
-import { useChat } from "@/context/ChatContext";
+import { ChatProvider, useChat } from "@/context/ChatContext";
 
 export default function ChatPage() {
+  return <ChatProvider><ChatContent /></ChatProvider>;
+}
+
+function ChatContent() {
   const { sessions, activeSessionId, setActiveSessionId, refreshSessions } = useChat();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");

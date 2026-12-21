@@ -7,7 +7,6 @@ import {
 } from 'lucide-react';
 
 // Components
-import VoiceControl from './components/VoiceControl';
 import MeshControl from './components/MeshControl';
 import MobileChat from './components/MobileChat';
 
