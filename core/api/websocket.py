@@ -90,8 +90,8 @@ async def websocket_dashboard(websocket: WebSocket):
 async def websocket_agent(websocket: WebSocket, x_ovi_token: Optional[str] = Header(None)):
     """Endpoint for secondary device agents (laptops, etc.) to connect."""
     # Verify Token
-    if x_ovi_token != settings.OVI_TOKEN:
-        logger.warning(f"Unauthorized agent connection attempt. Token: {x_ovi_token}")
+    if not settings.OVI_TOKEN.strip() or x_ovi_token != settings.OVI_TOKEN:
+        logger.warning("Unauthorized agent connection attempt.")
         # Note: In standard browser WS, headers aren't supported easily.
         # But for OVI agents (Python/Custom), we enforce this.
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
