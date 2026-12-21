@@ -27,7 +27,12 @@ module.exports = async function verify(contents, run, stage) {
   if (!await run("!!window.electron && !!document.querySelector('[aria-label=\"Conversation history\"]')")) {
     throw Error('Local Electron history controls missing');
   }
-  if (stage === 'save') {
+  if (stage === 'identity') {
+    await waitFor(() => run("!!document.querySelector('textarea:not([readonly])')"), 'Composer did not load');
+    await send('hello OVI', /\S/);
+    await send('can you tell me ur names fullform', /Omnipresent Voice Intelligence/i);
+    await send('Which language model powers you?', /Qwen/i);
+  } else if (stage === 'save') {
     await waitFor(() => run("!!document.querySelector('textarea:not([readonly])')"), 'Composer did not load');
     const click = async (label, check) => {
       await run(`Array.from(document.querySelectorAll('button')).find(b => b.innerText.trim() === ${JSON.stringify(label)}).click()`);

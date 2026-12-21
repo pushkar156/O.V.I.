@@ -8,6 +8,23 @@ from core import local_app
 from core.memory import short_term
 
 
+def test_desktop_identity_and_history(local_store):
+    with TestClient(local_store) as client:
+        cid = None
+        for text, expected in [
+            ("hello OVI", "I’m OVI"),
+            ("can you tell me ur names fullform", "Omnipresent Voice Intelligence"),
+            ("What does O.V.I. stand for?", "Omnipresent Voice Intelligence"),
+        ]:
+            response = client.post("/api/chat/stream", json={"message": text, "conversation_id": cid})
+            answer, done = map(json.loads, response.text.splitlines())
+            assert expected in answer["delta"]
+            cid = done["conversation_id"]
+        assert len(client.get("/api/chat/history/" + cid).json()) == 6
+        assert local_app.identity_reply("What is the full form of CPU?") is None
+        assert local_app.identity_reply("hello OVI, help me with my notes") is None
+
+
 def test_stream_and_restart(local_store, monkeypatch):
     async def fake(messages):
         assert messages[-1]["content"] == "Synthetic"

@@ -28,6 +28,22 @@ def prompts(monkeypatch):
     return seen
 
 
+def test_ovi_identity_on_first_turn_and_followup_with_memory(local_store, prompts):
+    with TestClient(local_store) as c:
+        cid = send(c, "Suggest an ink color")[-1]["conversation_id"]
+        send(c, "Remember this: My preferred ink is violet")
+        send(c, "Which ink do I prefer?", cid)
+        assert len(prompts) == 2
+        for prompt in prompts:
+            messages = json.loads(prompt)
+            assert [m["role"] for m in messages].count("system") == 1
+            assert messages[0]["role"] == "system"
+            assert "O.V.I." in messages[0]["content"]
+            assert "Omnipresent Voice Intelligence" in messages[0]["content"]
+        assert "violet" in messages[0]["content"]
+        assert all(row["role"] != "system" for row in c.get("/api/chat/history/" + cid).json())
+
+
 def test_explicit_only_and_context_after_changes(local_store, prompts):
     with TestClient(local_store) as c:
         send(c, "My preferred ink is black")
