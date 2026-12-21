@@ -3,19 +3,9 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from core import local_app
-from core.memory import database, short_term
-
-
-@pytest.fixture
-def local_store(tmp_path, monkeypatch):
-    engine = create_async_engine("sqlite+aiosqlite:///" + (tmp_path / "test.db").as_posix())
-    monkeypatch.setattr(database, "engine", engine)
-    monkeypatch.setattr(short_term, "AsyncSessionLocal", async_sessionmaker(engine))
-    monkeypatch.setattr(local_app.settings, "OLLAMA_URL", "http://127.0.0.1:11434")
-    return local_app.create_app()
+from core.memory import short_term
 
 
 def test_stream_and_restart(local_store, monkeypatch):

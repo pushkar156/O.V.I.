@@ -41,7 +41,7 @@ async def chat_endpoint(request: ChatRequest):
     Main entry point for text-based commands.
     Processes intent, executes tools, and returns a natural language response.
     """
-    logger.info(f"Received chat request: {request.message}")
+    logger.info("Received chat request")
     import uuid
     if CHAT_TEST:
         # A single stateless turn. No user history, tool routing or background tasks.
@@ -138,10 +138,8 @@ async def chat_endpoint(request: ChatRequest):
         # 7. Persist Assistant Response
         await memory_manager.add_message(conv_id, "assistant", content)
 
-        # 8. Intelligent Fact Extraction (3.1) - Background task
+        # Conversation titles are history, never a request to save facts.
         import asyncio
-        asyncio.create_task(sentinel.extract_facts(conv_id))
-        
         # Auto-name if it's the first few messages
         history = await memory_manager.get_history(conv_id)
         if len(history) <= 2: # User message + AI response

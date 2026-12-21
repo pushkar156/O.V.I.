@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, DateTime, JSON, ForeignKey, Text
+from sqlalchemy import Integer, Column, String, DateTime, JSON, ForeignKey, Text
 from sqlalchemy.orm import declarative_base, relationship
 from datetime import datetime
 import uuid
@@ -40,3 +40,23 @@ class Fact(Base):
     value = Column(String)
     category = Column(String, default="general") # preference, bio, schedule
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class SavedFact(Base):
+    """Only explicitly approved facts. Text and embedding share a transaction."""
+    __tablename__ = "saved_facts"
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    id = Column(Integer, primary_key=True)
+    scope = Column(String, index=True, nullable=False)
+    text = Column(Text, nullable=False)
+    vector = Column(JSON, nullable=False)
+    source = Column(String, nullable=False)
+    updated = Column(DateTime, nullable=False)
+
+
+class ContextBoundary(Base):
+    """Exclude older chat context after a fact is edited or removed."""
+    __tablename__ = "context_boundaries"
+    scope = Column(String, primary_key=True)
+    changed = Column(DateTime, nullable=False)

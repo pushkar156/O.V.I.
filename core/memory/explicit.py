@@ -1,0 +1,166 @@
+"""SQLite-backed explicit memory for the isolated desktop."""
+import asyncio
+import math
+import os
+import re
+from datetime import datetime, timezone
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import select, func
+
+from core.llm.ollama_client import ollama_client
+from core.memory import database
+from core.memory.schema import ContextBoundary, SavedFact
+
+router = APIRouter(prefix="/api/memory")
+SECRET = re.compile(
+    r"(?i)\b(password|passphrase|pin code|api[ _-]?key|private key|secret|access token|"
+    r"bearer|recovery phrase|otp)\b|(?:sk-|gh[pousr]_|github_pat_)[\w-]{10,}|AKIA[A-Z0-9]{16}"
+)
+
+
+class Entry(BaseModel):
+    text: str
+    scope: Literal["personal", "project"] = "personal"
+
+
+def project():
+    return os.getenv("OVI_PROJECT", "")
+
+
+def source():
+    return "project:" + project() if project() else "desktop"
+
+
+def scopes():
+    return ["personal", source()] if project() else ["personal"]
+
+
+def public(row):
+    return dict(id=row.id, text=row.text, scope=row.scope, source=row.source,
+                updated=row.updated.replace(tzinfo=timezone.utc).isoformat())
+
+
+async def embed(text):
+    try:
+        async with asyncio.timeout(40):
+            vector = await ollama_client.get_embeddings(text)
+    except TimeoutError:
+        vector = None
+    if not vector:
+        raise HTTPException(503, "Memory unavailable. Check the local nomic-embed-text model.")
+    return vector
+
+
+@router.get("")
+async def listing():
+    async with database.AsyncSessionLocal() as db:
+        rows = await db.scalars(select(SavedFact).where(
+            SavedFact.scope.in_(scopes())).order_by(SavedFact.updated.desc()))
+        return {"project": project(), "items": [public(row) for row in rows]}
+
+
+async def write(entry, origin, *, fact_id=None):
+    text = entry.text.strip()
+    if not 1 <= len(text) <= 1000 or SECRET.search(text):
+        raise HTTPException(422, "Use a short non-sensitive fact without credentials.")
+    if entry.scope == "project" and not project():
+        raise HTTPException(422, "Start local chat with --project NAME to save a project fact.")
+    vector = await embed(text)
+    async with database.AsyncSessionLocal.begin() as db:
+        if fact_id is None:
+            row = SavedFact(scope="personal" if entry.scope == "personal" else source())
+            db.add(row)
+        else:
+            row = await find(db, fact_id)
+            await invalidate(db, row.scope)
+        row.text, row.vector, row.source = text, vector, origin
+        row.updated = datetime.now(timezone.utc).replace(tzinfo=None)
+        await db.flush()
+        return public(row)
+
+
+async def find(db, fact_id):
+    row = await db.get(SavedFact, fact_id)
+    if not row or row.scope not in scopes():
+        raise HTTPException(404, "No such memory in this scope.")
+    return row
+
+
+async def invalidate(db, scope):
+    await db.merge(ContextBoundary(scope=scope, changed=datetime.now(timezone.utc).replace(tzinfo=None)))
+
+
+@router.post("")
+async def add(entry: Entry):
+    return await write(entry, "Memory")
+
+
+@router.patch("/{fact_id}")
+async def edit(fact_id: int, entry: Entry):
+    return await write(entry, "Memory", fact_id=fact_id)
+
+
+@router.delete("/{fact_id}")
+async def forget(fact_id: int):
+    async with database.AsyncSessionLocal.begin() as db:
+        row = await find(db, fact_id)
+        await invalidate(db, row.scope)
+        await db.delete(row)
+    return {"deleted": fact_id}
+
+
+def cosine(a, b):
+    if len(a) != len(b):
+        return 0
+    norm = math.hypot(*a) * math.hypot(*b)
+    return sum(x * y for x, y in zip(a, b)) / norm if norm else 0
+
+
+async def boundary(db):
+    return await db.scalar(select(func.max(ContextBoundary.changed)).where(
+        ContextBoundary.scope.in_(scopes())))
+
+
+async def context(query):
+    async with database.AsyncSessionLocal() as db:
+        since = await boundary(db)
+        rows = (await db.scalars(select(SavedFact).where(SavedFact.scope.in_(scopes())))).all()
+    if not rows:
+        return since, []
+    vector = await embed(query)
+    ranked = sorted(((cosine(vector, row.vector), row.text) for row in rows), reverse=True)
+    return since, [text for score, text in ranked[:4] if score >= 0.55]
+
+
+async def command(message):
+    text = message.strip()
+    if re.fullmatch(r"/?remember(?: this| that| project| personal)?[: ]*", text, re.I):
+        raise HTTPException(422, "Include the fact to remember.")
+    match = re.fullmatch(
+        r"(?:/?remember (project|personal):|/?remember (?:this|that)\b|/remember\b|remember:)"
+        r"[:\s]*(.+)", text, re.I | re.S)
+    if match:
+        row = await write(Entry(text=match[2], scope=(match[1] or "personal").lower()), "Chat")
+        return f"Saved memory #{row['id']} ({row['scope']})."
+    match = re.fullmatch(r"/?edit(?: memory)? #?(\d{1,18})[:\s]+(.+)", text, re.I | re.S)
+    if match:
+        row = await write(Entry(text=match[2]), "Chat", fact_id=int(match[1]))
+        return f"Updated memory #{row['id']}."
+    match = re.fullmatch(r"/?forget(?: memory| this)?[:\s]+(.+)", text, re.I | re.S)
+    if match:
+        target = match[1].strip()
+        if re.fullmatch(r"#?\d{1,18}", target):
+            number = int(target.lstrip("#"))
+        else:
+            hits = [r["id"] for r in (await listing())["items"] if r["text"].casefold() == target.casefold()]
+            if len(hits) != 1:
+                raise HTTPException(422, "Use Forget with the exact memory number from Memory.")
+            number = hits[0]
+        await forget(number)
+        return f"Forgot memory #{number}."
+    if re.match(r"/?(remember|forget|edit memory)\b", text, re.I):
+        raise HTTPException(422, "Use Remember this: <fact>, Edit memory #1: <fact>, or Forget #1.")
+    return None

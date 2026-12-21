@@ -3,7 +3,7 @@ export type Session = { id: string; title: string };
 export type HistoryLine = { role: "user" | "assistant"; content: string };
 
 export async function streamTurn(message: string, conversation_id: string | undefined,
-  signal: AbortSignal, append: (text: string) => void): Promise<string> {
+  signal: AbortSignal, append: (text: string) => void): Promise<string | null> {
   const response = await fetch("http://localhost:8000/api/chat/stream", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message, conversation_id }), signal,
@@ -23,7 +23,7 @@ export async function streamTurn(message: string, conversation_id: string | unde
         const item = JSON.parse(line);
         if (item.error) throw Error(item.error);
         if (item.delta) append(item.delta);
-        if (item.done) return item.conversation_id;
+        if (item.done) return item.memory ? null : item.conversation_id;
       }
     }
   } finally {

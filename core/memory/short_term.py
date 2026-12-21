@@ -39,28 +39,42 @@ class ShortTermMemory:
                 logger.error(f"Failed to add message to memory: {e}")
                 await session.rollback()
 
-    async def save_turn(self, conversation_id: str, question: str, answer: str):
+    async def save_turn(self, conversation_id: str, question: str, answer: str, *, source, since):
         """Commit the pair together. A cancelled stream leaves no partial turn."""
         from datetime import datetime
+        from core.memory.explicit import boundary
         async with AsyncSessionLocal.begin() as session:
+            if await boundary(session) != since:
+                return False
             conversation = await session.get(Conversation, conversation_id)
             if conversation is None:
-                conversation = Conversation(id=conversation_id, title=question[:64])
+                conversation = Conversation(id=conversation_id, title=question[:64], device_source=source)
                 session.add(conversation)
+            if conversation.device_source != source:
+                raise ValueError("Conversation outside active project")
             conversation.updated_at = datetime.utcnow()
             for role, text in (("user", question), ("assistant", answer)):
                 session.add(Message(conversation_id=conversation_id, role=role, content=text))
+        return True
 
-    async def get_history(self, conversation_id: str, limit: Optional[int] = 10) -> List[Dict[str, str]]:
+    async def get_history(self, conversation_id: str, limit: Optional[int] = 10, *, source=None, since=None) -> List[Dict[str, str]]:
         """Retrieves the last N messages for a conversation as a list of dicts."""
         async with AsyncSessionLocal() as session:
             try:
+                if source is not None:
+                    conversation = await session.get(Conversation, conversation_id)
+                    if not conversation:
+                        return []
+                    if conversation.device_source != source:
+                        return []
                 stmt = (
                     select(Message)
                     .where(Message.conversation_id == conversation_id)
                     .order_by(Message.timestamp.desc(), literal_column("rowid").desc())
                     .limit(limit)
                 )
+                if since is not None:
+                    stmt = stmt.where(Message.timestamp > since)
                 result = await session.execute(stmt)
                 messages = result.scalars().all()
                 
@@ -72,11 +86,13 @@ class ShortTermMemory:
             except Exception as e:
                 raise RuntimeError("Conversation history unavailable") from e
 
-    async def get_conversations(self) -> List[Dict[str, Any]]:
+    async def get_conversations(self, source=None) -> List[Dict[str, Any]]:
         """Retrieves a list of all conversations."""
         async with AsyncSessionLocal() as session:
             try:
                 stmt = select(Conversation).order_by(Conversation.updated_at.desc(), Conversation.created_at.desc())
+                if source is not None:
+                    stmt = stmt.where(Conversation.device_source == source)
                 result = await session.execute(stmt)
                 conversations = result.scalars().all()
                 

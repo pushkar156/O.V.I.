@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import axios from "axios";
 import { localDesktop, streamTurn, Session, HistoryLine } from "@/lib/local-chat";
 import { oviClient } from "@/lib/ovi-client";
 import { cx, Icon, Kbd } from "./Icons";
@@ -91,7 +92,8 @@ export function OVIDesktopShell() {
   const [live, setLive] = useState("");
   const [palette, setPalette] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [memories, setMemories] = useState<MemoryItem[]>(INITIAL_MEMORIES);
+  const [memories, setMemories] = useState<MemoryItem[]>(localDesktop ? [] : INITIAL_MEMORIES);
+  const [project, setProject] = useState("");
   const [muted, setMuted] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
@@ -134,6 +136,22 @@ export function OVIDesktopShell() {
       }
     });
   }, [later]);
+
+  const refreshMemories = useCallback(async () => {
+    try {
+      const { data } = await axios.get("http://localhost:8000/api/memory", { timeout: 10000 });
+      setProject(data.project);
+      setMemories(data.items.map((row: {id: number; text: string; scope: string; source: string; updated: string}) => ({
+        id: row.id, text: row.text, source: row.source, when: new Date(row.updated).toLocaleString(),
+        cat: row.scope === "personal" ? "Preference" : "Project", pinned: false, uses: 0,
+      })));
+    } catch {
+      setMemories([]);
+      toast("Could not load local memory.");
+    }
+  }, [toast]);
+
+  useEffect(() => { if (localDesktop) refreshMemories(); }, [refreshMemories]);
 
   const loadHistory = useCallback(async (id: string) => {
     if (active.current) return;
@@ -214,6 +232,10 @@ export function OVIDesktopShell() {
             display(answer);
           });
           if (active.current !== controller) return;
+          if (id === null) {
+            await refreshMemories();
+            return;
+          }
           setConversationId(id);
           setBackendOnline(true);
           setSessions(rows => [{ id, title: rows.find(row => row.id === id)?.title || text.slice(0, 64) },
@@ -284,7 +306,7 @@ export function OVIDesktopShell() {
 
       later(() => streamReply(uid + 2, fallbackReply), delay);
     },
-    [conversationId, later, streamReply]
+    [conversationId, later, streamReply, refreshMemories]
   );
 
   const onMic = useCallback(async () => {
@@ -567,7 +589,7 @@ export function OVIDesktopShell() {
                   onPalette={() => setPalette(true)}
                 />
               )}
-              {view === "memory" && <MemoryView memories={memories} setMemories={setMemories} toast={toast} />}
+              {view === "memory" && <MemoryView local={localDesktop ? { project, refreshMemories } : undefined} memories={memories} setMemories={setMemories} toast={toast} />}
               {view === "system" && <SystemView toast={toast} />}
               {view === "settings" && (
                 <SettingsView onRun={(p) => voice === "idle" && run(p)} toast={toast} previewVoice={previewVoice} />

@@ -25,8 +25,10 @@ function sim(a: MemoryItem, b: MemoryItem) {
 export function MemoryView({
   memories,
   setMemories,
+  local,
   toast,
 }: {
+  local?: {project: string; refreshMemories: () => Promise<void>};
   memories: MemoryItem[];
   setMemories: React.Dispatch<React.SetStateAction<MemoryItem[]>>;
   toast: (msg: string) => void;
@@ -36,6 +38,10 @@ export function MemoryView({
   const [selId, setSelId] = useState<number | undefined>(memories[0]?.id);
   const [draft, setDraft] = useState("");
   const [adding, setAdding] = useState(false);
+
+  const [editing, setEditing] = useState<number>();
+  const [scope, setScope] = useState("personal");
+  const [busy, setBusy] = useState(false);
 
   const list = useMemo(
     () =>
@@ -57,6 +63,28 @@ export function MemoryView({
   const add = async () => {
     if (!draft.trim()) return;
     const text = draft.trim();
+    if (local) {
+      if (busy) return;
+      setBusy(true);
+      try {
+        const url = "http://localhost:8000/api/memory";
+        const result = editing
+          ? await axios.patch(url + "/" + editing, { text, scope })
+          : await axios.post(url, { text, scope });
+        await local.refreshMemories();
+        setSelId(result.data.id);
+        setAdding(false);
+        setEditing(undefined);
+        setDraft("");
+        toast("Memory saved");
+      } catch (error) {
+        toast(axios.isAxiosError(error) && typeof error.response?.data?.detail === "string"
+          ? error.response.data.detail : "Could not save memory.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const m: MemoryItem = {
       id: Date.now(),
       cat: "Fact",
@@ -73,12 +101,31 @@ export function MemoryView({
     try {
       await axios.post("http://localhost:8000/api/memory", { content: text, category: "fact" });
     } catch {
-      // Backend offline fallback: keep local state
+      setMemories(rows => rows.filter(row => row.id !== m.id));
+      toast("Could not save memory.");
+      return;
     }
     toast("Memory saved and embedded");
   };
 
-  const forget = (id: number) => {
+  const forget = async (id: number) => {
+    if (local) {
+      if (busy) return;
+      setBusy(true);
+      try {
+        await axios.delete("http://localhost:8000/api/memory/" + id);
+        await local.refreshMemories();
+        setAdding(false);
+        setEditing(undefined);
+        setDraft("");
+        toast("Memory forgotten");
+      } catch {
+        toast("Could not delete memory.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     setMemories((ms) => ms.filter((m) => m.id !== id));
     toast("Forgotten — removed from SQLite and ChromaDB");
   };
@@ -89,8 +136,8 @@ export function MemoryView({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <ViewHeader title="Memory" sub={`${memories.length} memories · 1,284 vectors · synced locally`}>
-        <Btn primary onClick={() => setAdding((a) => !a)}>
+      <ViewHeader title="Memory" sub={local ? memories.length + " memories · " + (local.project || "Personal") : `${memories.length} memories · 1,284 vectors · synced locally`}>
+        <Btn primary onClick={() => { setDraft(""); setEditing(undefined); setScope("personal"); setAdding(a => !a); }}>
           <Icon n="plus" s={14} sw={2} />
           Teach OVI
         </Btn>
@@ -101,6 +148,13 @@ export function MemoryView({
           <div className="px-5 pt-4 pb-3 space-y-3 flex-none">
             {adding && (
               <div className="flex gap-2 pop">
+                {local?.project && !editing && (
+                  <select className="bg-surface text-sm" aria-label="Memory scope" value={scope}
+                    onChange={e => setScope(e.target.value)}>
+                    <option value="personal">Personal</option>
+                    <option value="project">Project</option>
+                  </select>
+                )}
                 <input
                   autoFocus
                   value={draft}
@@ -110,7 +164,7 @@ export function MemoryView({
                   className="flex-1 h-9 px-3 rounded-lg bg-surface2 border border-[rgba(242,166,90,.35)] outline-none text-[13px] placeholder:text-faint"
                 />
                 <Btn primary onClick={add}>
-                  Save
+                  {busy ? "Saving…" : "Save"}
                 </Btn>
               </div>
             )}
@@ -120,7 +174,7 @@ export function MemoryView({
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search memories semantically…"
+                placeholder="Search memories…"
                 className="flex-1 bg-transparent outline-none text-[13px] placeholder:text-faint"
               />
               {q && (
@@ -173,7 +227,7 @@ export function MemoryView({
                 <div className="flex-1 min-w-0">
                   <div className="text-[13.5px] leading-snug">{m.text}</div>
                   <div className="text-[11.5px] text-faint mt-1">
-                    {m.cat} · {m.source} · {m.when}
+                    {local && m.cat !== "Project" ? "Personal" : m.cat} · {m.source} · {m.when}
                   </div>
                 </div>
                 {m.pinned && <Icon n="pin" s={13} className="text-accent mt-0.5" />}
@@ -192,7 +246,7 @@ export function MemoryView({
                     style={{ background: CATS[sel.cat] + "22", color: CATS[sel.cat] }}
                   >
                     <span className="w-1.5 h-1.5 rounded-full" style={{ background: CATS[sel.cat] }} />
-                    {sel.cat}
+                    {local ? (sel.cat === "Project" ? local.project : "Personal") : sel.cat}
                   </span>
                   {sel.pinned && <span className="text-[11.5px] text-faint">Pinned · always in context</span>}
                 </div>
@@ -203,8 +257,10 @@ export function MemoryView({
                 {[
                   ["Source", sel.source],
                   ["Learned", sel.when],
+                  ...(local ? [["Memory ID", "#" + sel.id]] : [
                   ["Recalled", `${sel.uses} times`],
                   ["Vector", `chroma · 768-dim · #${String(sel.id).slice(-4).padStart(4, "0")}`],
+                  ]),
                 ].map(([k, v]) => (
                   <div key={k} className="flex justify-between px-3.5 py-2">
                     <span className="text-faint">{k}</span>
@@ -213,7 +269,7 @@ export function MemoryView({
                 ))}
               </Card>
 
-              <div>
+              {!local && <div>
                 <SectionLabel>Related by meaning</SectionLabel>
                 <div className="space-y-1.5">
                   {related.map(({ m, s }) => (
@@ -237,13 +293,16 @@ export function MemoryView({
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
 
               <div className="flex gap-2">
-                <Btn onClick={() => togglePin(sel.id)}>
+                {local ? <Btn onClick={() => {
+                  setEditing(sel.id); setDraft(sel.text); setAdding(true);
+                  setScope(sel.cat === "Project" ? "project" : "personal");
+                }}>Edit</Btn> : <Btn onClick={() => togglePin(sel.id)}>
                   <Icon n="pin" s={13} />
                   {sel.pinned ? "Unpin" : "Pin"}
-                </Btn>
+                </Btn>}
                 <Btn subtle className="hover:!text-rose" onClick={() => forget(sel.id)}>
                   <Icon n="trash" s={13} />
                   Forget

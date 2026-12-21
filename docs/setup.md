@@ -101,6 +101,22 @@ Only completed turns are saved under `data/local/chat.db`. The most recently upd
 conversation reopens on startup. Choose History for an older session or New for a fresh one.
 The smoke test uses temporary data instead.
 
+### Explicit local memory
+
+Install `nomic-embed-text` in Ollama for local memory. Use `--project "Example"` to name a project
+without granting access to any files. Each project has its own conversations and project facts.
+Personal facts apply across projects. This launcher uses its own SQLite database, separate from legacy Chroma data.
+
+- `Remember this: My preferred ink is violet` saves a personal preference.
+- `Remember project: Use tabs for indentation` saves a project preference.
+- `Edit memory #1: My preferred ink is blue` and `Forget #1` use the number shown in Memory.
+- Use Teach OVI, Edit or Forget in Memory to manage the same records.
+
+Only explicit requests save facts. The local model receives relevant facts as context.
+Editing or forgetting a fact excludes older chat messages from future model context in that scope.
+It does not erase the visible conversation transcript. Data is local and unencrypted.
+Do not enter credentials. Detection of sensitive input is best effort.
+
 ## Step 3 — Normal desktop startup
 
 Run the following from the project root. Electron starts the backend and dashboard. Leave ports 3000 and 8000 free. Normal startup uses persistent data and can download and activate wake-word components. The separate OVI.bat launcher requests elevation, stops processes on those ports and synchronizes dependencies.
