@@ -1,4 +1,5 @@
 "use client";
+import { apiOrigin } from "@/lib/ovi-client";
 
 import React, { useMemo, useState } from "react";
 import axios from "axios";
@@ -67,7 +68,7 @@ export function MemoryView({
       if (busy) return;
       setBusy(true);
       try {
-        const url = "http://localhost:8000/api/memory";
+        const url = apiOrigin + "/api/memory";
         const result = editing
           ? await axios.patch(url + "/" + editing, { text, scope })
           : await axios.post(url, { text, scope });
@@ -99,7 +100,7 @@ export function MemoryView({
     setDraft("");
     setAdding(false);
     try {
-      await axios.post("http://localhost:8000/api/memory", { content: text, category: "fact" });
+      await axios.post(apiOrigin + "/api/memory", { content: text, category: "fact" });
     } catch {
       setMemories(rows => rows.filter(row => row.id !== m.id));
       toast("Could not save memory.");
@@ -113,7 +114,7 @@ export function MemoryView({
       if (busy) return;
       setBusy(true);
       try {
-        await axios.delete("http://localhost:8000/api/memory/" + id);
+        await axios.delete(apiOrigin + "/api/memory/" + id);
         await local.refreshMemories();
         setAdding(false);
         setEditing(undefined);

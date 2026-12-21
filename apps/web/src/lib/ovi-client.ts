@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const API_BASE = "http://localhost:8000/api";
+export const apiOrigin = "http://localhost:" + (process.env.NEXT_PUBLIC_OVI_API_PORT || "8000");
+const API_BASE = apiOrigin + "/api";
 const WS_URL = `ws://localhost:8000/ws/dashboard`; // Direct to our WebSocket manager
 
 export class OVIClient {
@@ -79,7 +80,7 @@ export class OVIClient {
   }
 
   async getHealth() {
-    const res = await axios.get(`http://localhost:8000/health`);
+    const res = await axios.get(`${apiOrigin}/health`);
     return res.data;
   }
 

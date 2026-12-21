@@ -4,6 +4,8 @@ const http = require('http');
 const chatTest = process.argv.includes('--ovi-chat-test');
 const localDesktop = process.argv.includes('--ovi-local');
 const isolated = chatTest || localDesktop;
+const webOrigin = 'http://localhost:' + (localDesktop ? Number(process.env.OVI_WEB_PORT) : 3000);
+const apiOrigin = 'http://localhost:' + (localDesktop ? Number(process.env.NEXT_PUBLIC_OVI_API_PORT) : 8000);
 const isDev = isolated || require('electron-is-dev');
 if (isolated) {
   if ((localDesktop ? process.env.OVI_LOCAL : process.env.OVI_CHAT_TEST) !== '1' || !process.env.OVI_TEST_PROFILE) {
@@ -99,7 +101,7 @@ function createWindow() {
   });
 
   const startURL = isDev
-    ? 'http://localhost:3000'
+    ? webOrigin
     : `file://${path.join(__dirname, './out/index.html')}`;
 
   function loadWhenReady() {
@@ -195,7 +197,8 @@ app.on('ready', () => {
     ses.setPermissionCheckHandler(() => false);
     ses.setPermissionRequestHandler((_wc, _permission, done) => done(false));
     ses.webRequest.onBeforeRequest(({ url }, done) => {
-      done({ cancel: !/^(https?|ws):\/\/localhost:(3000|8000)\//.test(url) });
+      const origin = new URL(url).origin;
+      done({ cancel: ![webOrigin, apiOrigin, webOrigin.replace('http:', 'ws:')].includes(origin) });
     });
     createWindow();
     mainWindow.webContents.setAudioMuted(true);
@@ -251,7 +254,7 @@ app.on('activate', () => {
 app.on('web-contents-created', (event, contents) => {
   contents.on('will-navigate', (event, navigationUrl) => {
     const parsedUrl = new URL(navigationUrl);
-    if (parsedUrl.origin !== 'http://localhost:3000') {
+    if (parsedUrl.origin !== webOrigin) {
       event.preventDefault();
     }
   });

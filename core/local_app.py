@@ -1,6 +1,7 @@
 """Local desktop API. Import no voice, tool, agent or telemetry services."""
 import asyncio
 import json
+import os
 from contextlib import aclosing, asynccontextmanager
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -90,7 +91,7 @@ def create_app():
     if url.scheme != "http" or url.hostname != "127.0.0.1" or not url.port:
         raise RuntimeError("Local desktop requires a loopback Ollama server")
     app = FastAPI(lifespan=lifespan)
-    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000"],
+    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:" + str(int(os.getenv("OVI_WEB_PORT", "3000")))],
                        allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
     app.include_router(explicit.router)

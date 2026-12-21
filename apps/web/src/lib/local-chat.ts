@@ -1,10 +1,11 @@
+import { apiOrigin } from "@/lib/ovi-client";
 export const localDesktop = process.env.NEXT_PUBLIC_OVI_LOCAL === "1";
 export type Session = { id: string; title: string };
 export type HistoryLine = { role: "user" | "assistant"; content: string };
 
 export async function streamTurn(message: string, conversation_id: string | undefined,
   signal: AbortSignal, append: (text: string) => void): Promise<string | null> {
-  const response = await fetch("http://localhost:8000/api/chat/stream", {
+  const response = await fetch(apiOrigin + "/api/chat/stream", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message, conversation_id }), signal,
   });

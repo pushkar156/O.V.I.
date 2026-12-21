@@ -19,13 +19,24 @@ module.exports = async function probe(contents) {
   if (!await run("document.activeElement.tagName === 'TEXTAREA'")) {
     throw Error('V3 composer unavailable');
   }
+  if (process.env.OVI_RESTART_STAGE) {
+    const profile = process.env.OVI_TEST_PROFILE;
+    try {
+      await require('./restart-probe')(contents, run, process.env.OVI_RESTART_STAGE);
+      writeFileSync(path.join(profile, 'rendered.txt'), 'OK');
+      return;
+    } catch (error) {
+      writeFileSync(path.join(profile, 'failure.txt'), String(error));
+      throw error;
+    }
+  }
   await contents.insertText('Reply with only the word OK.');
   await pause(200);
   contents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
   contents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
   for (let i = 0; i < 360; i++) {
     await pause(250);
-    const reply = await run("document.querySelector('.rise p')?.innerText.trim()");
+    const reply = await run("document.querySelector('[data-assistant-message] p')?.innerText.trim()");
     if (reply === 'OK' && await run("!!window.electron && !document.querySelector('.caret')")) {
       writeFileSync(path.join(process.env.OVI_TEST_PROFILE, 'rendered.txt'), reply);
       console.log('V3 assistant rendered OK');

@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { localDesktop, streamTurn, Session, HistoryLine } from "@/lib/local-chat";
-import { oviClient } from "@/lib/ovi-client";
+import { apiOrigin, oviClient } from "@/lib/ovi-client";
 import { cx, Icon, Kbd } from "./Icons";
 import { Orb, ORB_STATES } from "./Orb";
 import { CommandCenter } from "./CommandCenter";
@@ -139,7 +139,7 @@ export function OVIDesktopShell() {
 
   const refreshMemories = useCallback(async () => {
     try {
-      const { data } = await axios.get("http://localhost:8000/api/memory", { timeout: 10000 });
+      const { data } = await axios.get(apiOrigin + "/api/memory", { timeout: 10000 });
       setProject(data.project);
       setMemories(data.items.map((row: {id: number; text: string; scope: string; source: string; updated: string}) => ({
         id: row.id, text: row.text, source: row.source, when: new Date(row.updated).toLocaleString(),

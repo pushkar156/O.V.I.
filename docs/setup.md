@@ -85,6 +85,8 @@ venv/Scripts/python.exe -m pip install -r requirements-test.txt
 venv/Scripts/python.exe -B -m pytest tests
 venv/Scripts/python.exe -B -m tests.verify_memory_save
 venv/Scripts/python.exe -B scripts/test_desktop_chat.py
+# Two independent local desktop launches using disposable data and nomic-embed-text
+venv/Scripts/python.exe -B scripts/verify_local_restart.py
 npm run build --prefix apps/web
 ```
 
@@ -93,7 +95,7 @@ npm run build --prefix apps/web
 From a prepared Windows checkout run `venv/Scripts/python.exe -B scripts/start_local.py --model qwen3.5:4b`.
 Choose an exact installed tag from `ollama list`. The default is qwen3.5:4b.
 Add `--probe` for an isolated synthetic turn. Close the window to stop this run.
-The launcher checks ports 3000 and 8000, uses a private loopback Ollama instance,
+The local launcher chooses free loopback ports, uses a private loopback Ollama instance,
 and isolates the Next build and Electron profile. It never clears occupied ports or runs dependency sync.
 
 The local launcher streams replies as they arrive. Use Stop or Escape to cancel.

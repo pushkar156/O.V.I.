@@ -71,7 +71,7 @@ def ready(child, port, path):
 
 
 @contextmanager
-def chat_server(local=False):
+def chat_server(local=False, api_port=8000):
     # Mount the real chat route alone. core.main starts audio and device services.
     from fastapi import FastAPI
     from fastapi.middleware.cors import CORSMiddleware
@@ -97,7 +97,7 @@ def chat_server(local=False):
         def health():
             return {"model": MODEL}
 
-    server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=8000))
+    server = uvicorn.Server(uvicorn.Config(app, host=HOST, port=api_port))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     try:
@@ -111,7 +111,9 @@ def chat_server(local=False):
         raise RuntimeError("Chat API did not start")
     finally:
         server.should_exit = True
-        thread.join(5)
+        thread.join(10)
+        if thread.is_alive():
+            raise RuntimeError("Local API did not shut down")
 
 
 def select_model(models, name):
@@ -122,7 +124,7 @@ def select_model(models, name):
     raise RuntimeError(f"Model {name} is unavailable locally. Choose an installed model from ollama list.")
 
 
-def run(work, *, local=False, model=MODEL, storage=None, probe=False):
+def run(work, *, local=False, model=MODEL, storage=None, probe=False, stage=""):
     # Keep all generated files in a fresh sibling of the installed node_modules.
     for name in ("next.config.mjs", "package.json", "postcss.config.js",
                  "tailwind.config.ts", "tsconfig.json", "next-env.d.ts"):
@@ -130,11 +132,21 @@ def run(work, *, local=False, model=MODEL, storage=None, probe=False):
     shutil.copytree(WEB / "src", work / "src")
     profile = work / "profile"
     profile.mkdir()
+    if stage and (not local or not probe or storage is None):
+        raise ValueError("Restart checks require an isolated local probe")
+    os.environ["OVI_RESTART_STAGE"] = stage
     db = (storage or work) / "chat.db"
-    with socket.socket() as sock:
+    with socket.socket() as sock, socket.socket() as web_socket, socket.socket() as api_socket:
         sock.bind((HOST, 0))
         address = f"{HOST}:{sock.getsockname()[1]}"
+        web_port, api_port = PORTS
+        if local:
+            web_socket.bind((HOST, 0))
+            api_socket.bind((HOST, 0))
+            web_port = web_socket.getsockname()[1]
+            api_port = api_socket.getsockname()[1]
     os.environ.update(
+        OVI_WEB_PORT=str(web_port), NEXT_PUBLIC_OVI_API_PORT=str(api_port),
         OVI_CHAT_TEST="0" if local else "1", NEXT_PUBLIC_OVI_CHAT_TEST="1",
         OVI_LOCAL="1" if local else "0", NEXT_PUBLIC_OVI_LOCAL="1" if local else "0", OVI_TEST_PROFILE=str(profile),
         MEMORY_DB_PATH=str(db), DEFAULT_MODEL=model, OLLAMA_NUM_CTX="2048",
@@ -149,10 +161,10 @@ def run(work, *, local=False, model=MODEL, storage=None, probe=False):
         ollama = start("ollama", "serve")
         models = json.loads(ready(ollama, int(address.split(":")[1]), "/api/tags"))
         print("Local model:", select_model(models["models"], model), flush=True)
-        with chat_server(local) as turns:
+        with chat_server(local, api_port) as turns:
             web = start("node", WEB / "node_modules/next/dist/bin/next",
-                        "dev", "-H", HOST, "-p", "3000", cwd=work)
-            ready(web, 3000, "/")
+                        "dev", "-H", HOST, "-p", str(web_port), cwd=work)
+            ready(web, web_port, "/")
             desktop = start(ROOT / "node_modules/electron/dist/electron.exe",
                             ROOT, "--ovi-local" if local else "--ovi-chat-test",
                             *(["--ovi-chat-test"] if probe else []), "--user-data-dir=" + str(profile))
@@ -160,16 +172,19 @@ def run(work, *, local=False, model=MODEL, storage=None, probe=False):
                 if desktop.wait():
                     raise RuntimeError("Electron exited unexpectedly")
                 return
-            code = desktop.wait(timeout=125)
+            code = desktop.wait(timeout=240 if stage else 125)
+            failure = profile / "failure.txt"
+            if stage and failure.is_file():
+                raise RuntimeError(failure.read_text(encoding="utf8"))
             marker = profile / "rendered.txt"
             if (code or (not local and turns != [("Reply with only the word OK.", "OK")])
                     or not marker.is_file() or marker.read_text() != "OK"):
                 raise RuntimeError(f"Desktop chat failed (Electron exit {code})")
-            print("PASS: Electron composer -> FastAPI -> local model -> rendered OK", flush=True)
+            print("PASS:", stage or "Electron composer -> FastAPI -> local model -> rendered OK", flush=True)
 
 
 def launch(**options):
-    for port in PORTS:
+    for port in (() if options.get("local") else PORTS):
         with socket.socket() as check:
             try:
                 check.bind((HOST, port))

@@ -20,6 +20,6 @@ class LocalStartTests(unittest.TestCase):
             port = existing.getsockname()[1]
             with patch("scripts.test_desktop_chat.PORTS", (port,)):
                 with self.assertRaisesRegex(OSError, str(port)):
-                    launch(local=True)
+                    launch()
             self.assertEqual(existing.getsockname()[1], port)
             start.assert_not_called()

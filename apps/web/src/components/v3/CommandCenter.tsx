@@ -153,7 +153,7 @@ export function CommandCenter({
                 );
               }
               return (
-                <div key={m.id} className="flex gap-3 rise">
+                <div key={m.id} data-assistant-message="" className="flex gap-3 rise">
                   <div className="pt-0.5">
                     <Orb state={m.id === streamingId ? "speaking" : "idle"} size={22} />
                   </div>
