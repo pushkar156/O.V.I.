@@ -158,6 +158,7 @@ export function MemoryView({
                 )}
                 <input
                   autoFocus
+                  aria-label="Memory text"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && add()}
@@ -176,10 +177,11 @@ export function MemoryView({
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Search memories…"
+                aria-label="Search memories"
                 className="flex-1 bg-transparent outline-none text-[13px] placeholder:text-faint"
               />
               {q && (
-                <button type="button" onClick={() => setQ("")} className="text-faint hover:text-ink">
+                <button type="button" aria-label="Clear search" onClick={() => setQ("")} className="text-faint hover:text-ink">
                   <Icon n="x" s={13} />
                 </button>
               )}
@@ -211,7 +213,7 @@ export function MemoryView({
           <div className="scroll flex-1 overflow-y-auto px-5 pb-5 space-y-1.5 min-h-0">
             {list.length === 0 && (
               <div className="text-center text-faint text-[13px] py-16">
-                Nothing matches “{q}”. Try fewer words.
+                {q ? <>Nothing matches “{q}”. Try fewer words.</> : "No memories here yet."}
               </div>
             )}
             {list.map((m) => (

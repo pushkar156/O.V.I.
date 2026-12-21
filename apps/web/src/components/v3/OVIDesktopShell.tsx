@@ -7,6 +7,7 @@ import { apiOrigin, oviClient } from "@/lib/ovi-client";
 import { cx, Icon, Kbd } from "./Icons";
 import { Orb, ORB_STATES } from "./Orb";
 import { CommandCenter } from "./CommandCenter";
+import { FusionDesktop } from "./FusionDesktop";
 import { MemoryView } from "./MemoryView";
 import { SystemView } from "./SystemView";
 import { SettingsView } from "./SettingsView";
@@ -96,6 +97,8 @@ export function OVIDesktopShell() {
   const [project, setProject] = useState("");
   const [muted, setMuted] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
+  const [model, setModel] = useState("");
+  const [loading, setLoading] = useState(localDesktop);
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
   const [isElectron, setIsElectron] = useState(false);
 
@@ -125,9 +128,13 @@ export function OVIDesktopShell() {
   useEffect(() => {
     oviClient
       .getHealth()
-      .then(() => setBackendOnline(true))
+      .then(data => {
+        setBackendOnline(true);
+        if (localDesktop) setModel(data.model);
+      })
       .catch(() => setBackendOnline(false));
 
+    if (localDesktop) return;
     oviClient.onMessage((data) => {
       if (data?.type === "wake") {
         setVoice("listening");
@@ -156,6 +163,7 @@ export function OVIDesktopShell() {
   const loadHistory = useCallback(async (id: string) => {
     if (active.current) return;
     const ticket = ++selection.current;
+    setLoading(true);
     try {
       const rows: HistoryLine[] = await oviClient.getChatHistory(id);
       if (ticket !== selection.current) return;
@@ -164,7 +172,9 @@ export function OVIDesktopShell() {
         ? { id: index, role: "user", text: line.content, via: "text" }
         : { id: index, role: "assistant", text: line.content }));
     } catch {
-      toast("Could not load local history.");
+      if (ticket === selection.current) toast("Could not load local history.");
+    } finally {
+      if (ticket === selection.current) setLoading(false);
     }
   }, [toast]);
 
@@ -172,10 +182,16 @@ export function OVIDesktopShell() {
     if (!localDesktop) return;
     let live = true;
     oviClient.getChatSessions().then((rows: Session[]) => {
-      if (!live || selection.current !== 0) return;
+      if (!live) return;
       setSessions(rows);
-      if (rows.length && selection.current === 0) loadHistory(rows[0].id);
-    }).catch(() => toast("Could not load local conversations."));
+      if (rows.length && selection.current === 0) return loadHistory(rows[0].id);
+      setLoading(false);
+    }).catch(() => {
+      if (live) {
+        setLoading(false);
+        toast("Could not load local conversations.");
+      }
+    });
     return () => { live = false; active.current?.abort(); };
   }, [loadHistory, toast]);
 
@@ -359,6 +375,7 @@ export function OVIDesktopShell() {
   };
 
   const newChat = () => {
+    setLoading(false);
     ++selection.current;
     active.current?.abort();
     active.current = null;
@@ -372,6 +389,7 @@ export function OVIDesktopShell() {
   };
 
   useEffect(() => {
+    if (localDesktop) return;
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if (e.ctrlKey && k === "k") {
@@ -420,6 +438,19 @@ export function OVIDesktopShell() {
       toast("Hide to system tray (Ctrl+O to summon)");
     }
   };
+
+  if (localDesktop) {
+    return (
+      <FusionDesktop
+        electron={isElectron} online={backendOnline} model={model} toast={toast} notice={toastMsg}
+        sessions={sessions} current={conversationId} loading={loading} messages={messages}
+        busy={streamingId !== null} send={run} stop={() => active.current?.abort()}
+        load={loadHistory} reset={newChat}
+      >
+        <MemoryView local={{ project, refreshMemories }} memories={memories} setMemories={setMemories} toast={toast} />
+      </FusionDesktop>
+    );
+  }
 
   const meshOnline = INITIAL_DEVICES.filter((d) => d.status === "online").length;
   const current = NAV.find((n) => n.id === view) || NAV[0];

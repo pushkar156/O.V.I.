@@ -261,6 +261,12 @@ app.on('web-contents-created', (event, contents) => {
 });
 
 // IPC Listeners for Window Controls
+ipcMain.on('window-toggle-maximize', (event) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents) return;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+});
+
 ipcMain.on('window-minimize', () => {
   if (mainWindow) mainWindow.minimize();
 });

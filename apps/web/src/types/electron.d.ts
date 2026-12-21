@@ -1,4 +1,5 @@
 export interface IElectronAPI {
+  toggleMaximize: () => void;
   minimize: () => void;
   close: () => void;
 }
