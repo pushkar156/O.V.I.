@@ -194,6 +194,21 @@
 .mf-center p, .mf-review p, .mf-settings p { color: var(--muted); margin-bottom: 8px; }
 .mf-center code { width: auto; font-size: 17px; }
 .mf-center > svg { width: 110px; height: auto; filter: drop-shadow(0 0 15px #4269c9); }
+.mf-profile {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 16px;
+  border-radius: 16px;
+  text-align: left;
+  font-size: 15px;
+  max-width: 100%;
+}
+.mf-profile label { display: block; color: var(--muted); margin: 8px 0; }
+.mf-profile :is(input,select) {
+  background: var(--panel); color: var(--text); border: 1px solid var(--rim);
+  border-radius: 8px; display: block; width: 100%; padding: 6px 10px; margin-top: 4px;
+}
+.mf-profile [role=alert] { color: var(--text); margin-top: 10px; }
 .mf-settings { max-width: 740px; }
 .mf-settings button { margin-top: 14px; }
 .mf-memory { height: 100%; overflow: auto; overflow-wrap: anywhere; }

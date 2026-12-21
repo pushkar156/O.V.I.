@@ -26,6 +26,10 @@ class Entry(BaseModel):
     scope: Literal["personal", "project"] = "personal"
 
 
+def name_fact(text):
+    return bool(re.search(r"(?i)\b(my (?:preferred |full |first )?name|call me|i go by)\b|माझं नाव|माझे नाव", text))
+
+
 def project():
     return os.getenv("OVI_PROJECT", "")
 

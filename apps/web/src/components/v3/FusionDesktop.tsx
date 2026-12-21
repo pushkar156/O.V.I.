@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session } from "@/lib/local-chat";
 import { Icon } from "./Icons";
 import { Markdown } from "./Markdown";
+import { ProfileEditor } from "./Profile";
 import type { ChatMessage } from "./types";
 import { Preview, PreviewSidebar, Ribbon } from "./FusionPreviews";
 import "./fusion.css";
@@ -82,6 +83,7 @@ function Chat({ data, draft, edit, settings }: {
       {loading ? <p role="status">Opening conversation…</p> : !messages.length ?
         <div className="mf-center"><Mark/><h2>What’s on your mind?</h2>
           <p>Ask a question or start with “Remember this” to save a fact.</p>
+          <ProfileEditor setup/>
         </div> : messages.map(m => m.role === "user" ?
           <div key={m.id} className="mf-bubble">{m.text}</div> :
           m.role === "assistant" && <article key={m.id} data-assistant-message="">
@@ -194,6 +196,7 @@ export function FusionDesktop(props: Props) {
           page === "Settings" ? <>
             <div className="mf-heading"><h1>Settings</h1></div>
             <div className="mf-settings">
+              <ProfileEditor/>
               <h3>Appearance</h3>
               <button className="mf-outline" onClick={() => setLight(!light)}>
                 <Icon n={light ? "moon" : "sun"}/>Switch to {light ? "dark" : "light"} mode for this session</button>

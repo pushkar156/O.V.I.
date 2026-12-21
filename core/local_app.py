@@ -18,6 +18,7 @@ from core.memory.short_term import memory_manager
 from core.config import settings
 from core.llm.ollama_client import ollama_client
 from core.personality.persona import PERSONA
+from core.personality import profile
 
 
 class Turn(BaseModel):
@@ -131,6 +132,7 @@ def create_app():
                        allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
     app.include_router(explicit.router)
+    app.include_router(profile.router)
 
     @app.get("/health")
     async def health():

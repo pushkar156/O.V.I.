@@ -55,6 +55,14 @@ class SavedFact(Base):
     updated = Column(DateTime, nullable=False)
 
 
+class LocalProfile(Base):
+    """One confirmed profile per isolated desktop database."""
+    __tablename__ = "local_profile"
+    id = Column(Integer, primary_key=True)
+    preferences = Column(JSON, nullable=False)
+    revision = Column(Integer, nullable=False)
+
+
 class ContextBoundary(Base):
     """Exclude older chat context after a fact is edited or removed."""
     __tablename__ = "context_boundaries"
