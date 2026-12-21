@@ -47,6 +47,12 @@ def run_stage(storage, stage):
         # Import only after launch has configured the temporary database and private runner.
         from core.llm.ollama_client import ollama_client
         original = ollama_client.stream_chat
+        chat = ollama_client.client.chat
+
+        async def repeatable_chat(**kwargs):
+            # Pin sampling for the synthetic restart suite only. Keep the real model and prompt.
+            kwargs["options"] = {**kwargs.get("options", {}), "temperature": 0}
+            return await chat(**kwargs)
 
         async def stream(messages):
             prompt = messages[-1]["content"]
@@ -68,11 +74,14 @@ def run_stage(storage, stage):
                     yield token
 
         ollama_client.stream_chat = stream
+        if stage in {"save", "recall", "forgotten"}:
+            ollama_client.client.chat = repeatable_chat
         try:
             with server(local, api_port) as turns:
                 yield turns
         finally:
             ollama_client.stream_chat = original
+            ollama_client.client.chat = chat
 
     desktop.chat_server = instrumented
     desktop.launch(local=True, probe=True, storage=storage, stage=stage)

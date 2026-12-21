@@ -66,6 +66,11 @@ def test_explicit_only_and_context_after_changes(local_store, prompts):
         assert send(c, "Forget this: My preferred ink is green")[-1]["memory"]
         send(c, "What ink do I prefer?", cid)
         assert "green" not in prompts[-1] and "violet" not in prompts[-1]
+        send(c, "Which shade did I choose? If unknown reply only UNSPECIFIED.", cid)
+        context = json.loads(prompts[-1])
+        assert "Never guess" in context[0]["content"]
+        assert context[-1]["content"].endswith("reply only UNSPECIFIED.")
+        assert "green" not in prompts[-1] and "violet" not in prompts[-1]
         assert c.get("/api/memory").json()["items"] == []
         assert c.get("/api/chat/history/" + cid).json()[1]["content"] == "violet"
 

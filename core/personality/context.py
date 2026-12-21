@@ -62,4 +62,9 @@ def messages_for(*, profile: Preferences, model: str, history, facts, question: 
     if profile.name and re.search(r"\b(?:my (?:preferred )?name|who am i|addressed to me|normally call me)\b|माझं नाव|माझे नाव|मला काय म्हण", question, re.I):
         # Repeat grounding next to the question in case a small context truncates older turns.
         question += "\n[Confirmed preferred name, copy exactly: " + json.dumps(profile.name, ensure_ascii=False) + "]"
+    system += (
+        "\nFor personal details, use only the confirmed profile, supplied facts and conversation. "
+        "Never guess a missing preference or claim to remember it. "
+        "If a detail is missing, acknowledge uncertainty in the format the user requested."
+    )
     return [{"role": "system", "content": system}, *recent_turns(history), {"role": "user", "content": question}]

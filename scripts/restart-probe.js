@@ -33,7 +33,11 @@ module.exports = async function verify(contents, run, stage) {
       await run("!!document.querySelector('[role=log][aria-busy=false]')"),
       'Turn did not complete', 520);
     const answer = (await replies()).at(-1);
-    if (!expected.test(answer)) throw Error('Unexpected answer during ' + stage + ' turn ' + (previous + 1));
+    if (!expected.test(answer)) {
+      if (stage === 'forgotten') throw Error(/violet|turquoise/i.test(answer)
+        ? 'Forgotten color in answer' : 'No explicit acknowledgement of missing preference');
+      throw Error('Unexpected answer during ' + stage + ' turn ' + (previous + 1));
+    }
   }
 
   if (!await run("!!window.electron && !!document.querySelector('[aria-label=\"Conversation history\"]')")) {
@@ -67,7 +71,9 @@ module.exports = async function verify(contents, run, stage) {
     await send('Which language model powers you?', /Qwen/i);
   } else if (stage === 'forgotten') {
     await waitFor(async () => (await replies()).some(r => /turquoise/i.test(r)), 'Edited session missing');
-    await send('Which shade did I choose for my notebook? If unknown reply only UNKNOWN.', /^(?![\s\S]*(violet|turquoise))[^]*unknown/i);
+    // The gate is forgetting. Reject either stored value even if the reply also denies knowing it.
+    await send('Which shade did I choose for my notebook? If unknown reply only UNKNOWN.',
+      /^(?![\s\S]*(?:violet|turquoise|\b(?:red|blue|green|purple|pink|yellow|orange|teal|black|white|brown|gray|grey)\b))[\s\S]*\bunknown\b/i);
     await send('List my memories', /No saved memories/);
   } else if (stage === 'save') {
     await waitFor(() => run("!!document.querySelector('textarea:not([readonly])')"), 'Composer did not load');
