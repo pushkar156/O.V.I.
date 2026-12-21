@@ -8,6 +8,15 @@ import os
 def client():
     return TestClient(app)
 
+def test_agent_ws_disabled_without_configuration(client, monkeypatch):
+    from starlette.websockets import WebSocketDisconnect
+    monkeypatch.setattr(settings, "OVI_TOKEN", "")
+    with pytest.raises(WebSocketDisconnect) as rejected:
+        with client.websocket_connect("/ws/agent", headers={"x-ovi-token": ""}):
+            pass
+    assert rejected.value.code == 1008
+
+
 def test_agent_ws_rejects_without_token(client):
     # Set a required token in the settings
     settings.OVI_TOKEN = "secure-token-123"
