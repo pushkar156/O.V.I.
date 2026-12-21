@@ -97,6 +97,18 @@ def test_project_scope_and_manual_controls(local_store, prompts, monkeypatch):
         assert c.get("/api/memory").json()["items"] == [personal]
 
 
+def test_list_is_scoped_and_never_sent_to_model(local_store, prompts, monkeypatch):
+    with TestClient(local_store) as c:
+        monkeypatch.setenv("OVI_PROJECT", "alpha")
+        send(c, "Remember project: The sample is orange")
+        listing = send(c, "List my memories")[0]["delta"]
+        assert all(s in listing for s in ("#1", "Chat", "project:alpha", "orange"))
+        monkeypatch.setenv("OVI_PROJECT", "beta")
+        assert "orange" not in send(c, "Show memories")[0]["delta"]
+        assert not prompts
+        assert c.get("/api/chat/sessions").json() == []
+
+
 def test_sensitive_or_failed_write_never_saved(local_store, prompts, monkeypatch):
     async def unavailable(text):
         return []

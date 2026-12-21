@@ -161,6 +161,13 @@ async def context(query, *, skip_lookup=False):
 
 async def command(message):
     text = message.strip()
+    if re.fullmatch(r"/?(?:(?:list|show) (?:my )?memories|memories)[.!?]?", text, re.I):
+        rows = (await listing())["items"]
+        # Render locally without sending private facts to the model or transcript.
+        return "\n\n".join(
+            f"#{row['id']} · {row['scope']} · {row['source']} · {row['updated']}\n\n{row['text']}"
+            for row in rows
+        ) or "No saved memories in this scope."
     if re.fullmatch(r"/?remember(?: this| that| project| personal)?[: ]*", text, re.I):
         raise HTTPException(422, "Include the fact to remember.")
     match = re.fullmatch(

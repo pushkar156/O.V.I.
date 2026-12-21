@@ -1,4 +1,4 @@
-from sqlalchemy import literal_column, select
+from sqlalchemy import literal_column, select, text as sql
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Dict, Any, Optional
 from loguru import logger
@@ -44,6 +44,8 @@ class ShortTermMemory:
         from datetime import datetime
         from core.memory.explicit import boundary
         async with AsyncSessionLocal.begin() as session:
+            # Serialize the final boundary check and write with memory edits in SQLite.
+            await session.execute(sql("BEGIN IMMEDIATE"))
             if await boundary(session) != since:
                 return False
             conversation = await session.get(Conversation, conversation_id)

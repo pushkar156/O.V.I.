@@ -65,6 +65,10 @@ module.exports = async function verify(contents, run, stage) {
     await send('hello OVI', /\S/);
     await send('can you tell me ur names fullform', /Omnipresent Voice Intelligence/i);
     await send('Which language model powers you?', /Qwen/i);
+  } else if (stage === 'forgotten') {
+    await waitFor(async () => (await replies()).some(r => /turquoise/i.test(r)), 'Edited session missing');
+    await send('Which shade did I choose for my notebook? If unknown reply only UNKNOWN.', /^(?![\s\S]*(violet|turquoise))[^]*unknown/i);
+    await send('List my memories', /No saved memories/);
   } else if (stage === 'save') {
     await waitFor(() => run("!!document.querySelector('textarea:not([readonly])')"), 'Composer did not load');
     const click = async (label, check) => {
@@ -83,6 +87,22 @@ module.exports = async function verify(contents, run, stage) {
     await click('Memory', "!!document.querySelector('[aria-label=\"Search memories\"]')");
     await click('Chat', "!!document.querySelector('textarea')");
     console.log('PASS: workspace navigation, preview boundaries, theme switch and memory');
+    for (const method of ['stop', 'escape', 'new']) {
+      await run("document.querySelector('textarea').focus()");
+      await contents.insertText('Synthetic slow stream');
+      await waitFor(() => run("!!document.querySelector('button[aria-label=Send]:enabled')"), 'Composer unavailable');
+      await run("document.querySelector('button[aria-label=Send]').click()");
+      await waitFor(async () => (await replies()).at(-1) === 'Partial', 'Partial reply did not render');
+      if (method === 'stop') await run("document.querySelector('.mf-composer .mf-primary').click()");
+      if (method === 'escape') {
+        for (const type of ['keyDown', 'keyUp']) contents.sendInputEvent({ type, keyCode: 'Escape' });
+      }
+      if (method !== 'new') await waitFor(async () => /Stopped/.test((await replies()).at(-1)), 'Stop failed');
+      await run("document.querySelector('button[title=\"New session\"]').click()");
+      await waitFor(async () => !(await replies()).length, 'Cancelled response leaked into new chat');
+    }
+    await send('Synthetic missing model', /model unavailable/i);
+    await send('Synthetic timeout', /timed out/i);
     await send('Reply with only the word OK.', /^OK$/);
     await send('Remember this: My preferred notebook color is violet.', /Saved memory #1/);
   } else if (stage === 'recall') {
@@ -90,6 +110,8 @@ module.exports = async function verify(contents, run, stage) {
     await run("document.querySelector('button[title=\"New session\"]').click()");
     await waitFor(async () => !(await replies()).length, 'New session did not clear old messages');
     await send('What is my preferred notebook color? Reply only with the color.', /violet/i);
+    await send('Edit memory #1: My preferred notebook color is turquoise.', /Updated memory #1/);
+    await send('What is my preferred notebook color? Reply only with the color.', /^(?![\s\S]*violet)[^]*turquoise/i);
     await send('Forget #1', /Forgot memory #1/);
   } else {
     throw Error('Unexpected test stage');
