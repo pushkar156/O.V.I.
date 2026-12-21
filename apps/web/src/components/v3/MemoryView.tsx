@@ -161,7 +161,7 @@ export function MemoryView({
                   aria-label="Memory text"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && add()}
+                  onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && add()}
                   placeholder="e.g. My standup is at 10:15 on weekdays"
                   className="flex-1 h-9 px-3 rounded-lg bg-surface2 border border-[rgba(242,166,90,.35)] outline-none text-[13px] placeholder:text-faint"
                 />
@@ -193,6 +193,7 @@ export function MemoryView({
                   key={c}
                   type="button"
                   onClick={() => setCat(c)}
+                  aria-pressed={cat === c}
                   className={cx(
                     "h-7 px-2.5 rounded-full text-[12px] border transition-colors inline-flex items-center gap-1.5",
                     cat === c ? "bg-surface2 border-white/15 text-ink" : "border-transparent text-muted hover:text-ink"
@@ -221,6 +222,7 @@ export function MemoryView({
                 key={m.id}
                 type="button"
                 onClick={() => setSelId(m.id)}
+                aria-pressed={sel?.id === m.id}
                 className={cx(
                   "group w-full text-left px-3.5 py-3 rounded-xl border transition-colors flex gap-3 items-start",
                   sel && sel.id === m.id ? "bg-surface2 border-white/12" : "border-transparent hover:bg-surface"
@@ -246,7 +248,7 @@ export function MemoryView({
                 <div className="flex items-center gap-2 mb-3">
                   <span
                     className="h-6 px-2 rounded-md text-[11.5px] inline-flex items-center gap-1.5"
-                    style={{ background: CATS[sel.cat] + "22", color: CATS[sel.cat] }}
+                    style={{ background: CATS[sel.cat] + "22", color: local ? "var(--text)" : CATS[sel.cat] }}
                   >
                     <span className="w-1.5 h-1.5 rounded-full" style={{ background: CATS[sel.cat] }} />
                     {local ? (sel.cat === "Project" ? local.project : "Personal") : sel.cat}

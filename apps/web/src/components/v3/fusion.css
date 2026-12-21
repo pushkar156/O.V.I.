@@ -50,6 +50,8 @@
 .fusion :is(input,textarea)::placeholder { color: var(--faint); }
 .fusion { scrollbar-color: var(--rim) transparent; }
 .fusion :is(.mf-thread,.mf-side,.mf-review,.mf-center) { scrollbar-width: thin; }
+.mf-thread .mf-code { background: var(--panel); }
+.mf-thread pre:focus-visible { outline: 2px solid #b2c3ff; outline-offset: -2px; }
 .mf-thread article pre { background: #101522; }
 .mf-thread article pre .italic { color: #acbada; }
 .fusion .ic { color: var(--accent); background: var(--surface-2); }
@@ -192,7 +194,19 @@
 .mf-thread .mf-center { height: 100%; }
 .mf-center h2 { font-weight: 600; font-size: clamp(24px,3vw,40px); letter-spacing: -.03em; }
 .mf-center p, .mf-review p, .mf-settings p { color: var(--muted); margin-bottom: 8px; }
-.mf-center code { width: auto; font-size: 17px; }
+.mf-center code { width: auto; max-width: 100%; overflow-wrap: anywhere; font-size: 17px; }
+.mf-center > * { flex-shrink: 0; }
+.mf-center .mf-actions { justify-content: center; max-width: 100%; }
+.mf-heading small { flex: none; }
+.mf-heading, .mf-tools, .mf-composer { flex-shrink: 0; }
+.mf-settings, .mf-heading, .mf-side { overflow-wrap: anywhere; }
+.mf-memory select { max-width: 42%; }
+.mf-memory :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fusion button:is([aria-current=page],.mf-primary,[aria-pressed=true]):focus-visible {
+  outline: 2px solid #14254d;
+  outline-offset: -4px;
+  box-shadow: 0 0 0 2px var(--accent);
+}
 .mf-center > svg { width: 110px; height: auto; filter: drop-shadow(0 0 15px #4269c9); }
 .mf-profile {
   background: var(--surface);
@@ -271,6 +285,22 @@
   .mf-side { padding: 8px; }
   .mf-tools { flex-wrap: wrap; }
   .mf-heading h1 { font-size: 19px; }
+  .mf-heading { min-height: 46px; }
+  .mf-tools { padding: 8px; gap: 6px; }
+  .mf-tools button { padding: 6px 9px; }
+  .mf-memory .flex.gap-2.pop { flex-wrap: wrap; }
+  .mf-memory .flex.gap-2.pop input { min-width: 120px; }
+}
+@media (max-height: 540px) {
+  .fusion main { padding-bottom: 6px; }
+  .fusion footer { padding: 2px 8px; }
+  .mf-heading { min-height: 44px; }
+  .mf-composer { padding: 6px 10px; }
+  .mf-composer textarea { max-height: 54px; }
+  .mf-composer .mf-tools { padding-top: 4px; }
+  .mf-thread, .mf-settings, .mf-review, .mf-center { padding-block: 10px; }
+  .mf-thread .mf-center { height: auto; }
+  .mf-thread .mf-center > svg { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fusion *, .fusion *::before, .fusion *::after { animation: none !important; transition: none !important; }

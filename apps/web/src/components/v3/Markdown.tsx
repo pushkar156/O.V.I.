@@ -37,26 +37,29 @@ function CodeBlock({ raw }: { raw: string }) {
   const lang = nl >= 0 ? raw.slice(0, nl).trim() : "";
   const code = (nl >= 0 ? raw.slice(nl + 1) : raw).replace(/\n$/, "");
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   return (
-    <div className="rounded-xl border border-line bg-black/30 overflow-hidden">
+    <div className="mf-code rounded-xl border border-line bg-black/30 overflow-hidden">
       <div className="flex items-center justify-between px-3 h-8 border-b border-line text-[11px] text-faint font-mono">
         <span>{lang || "text"}</span>
         <button
           type="button"
           className="hover:text-ink transition-colors"
-          onClick={() => {
+          aria-label="Copy code"
+          onClick={async () => {
+            setFailed(false);
             try {
-              navigator.clipboard.writeText(code);
-            } catch {}
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1200);
+              await navigator.clipboard.writeText(code);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1200);
+            } catch { setFailed(true); }
           }}
         >
-          {copied ? "Copied" : "Copy"}
+          <span role="status">{failed ? "Copy unavailable" : copied ? "Copied" : "Copy"}</span>
         </button>
       </div>
-      <pre className="scroll px-4 py-3 text-[12.5px] leading-[1.65] font-mono overflow-x-auto text-[#ECE5DB]">
+      <pre tabIndex={0} aria-label="Code block" className="scroll px-4 py-3 text-[12.5px] leading-[1.65] font-mono overflow-x-auto text-[#ECE5DB]">
         <code>{hl(code)}</code>
       </pre>
     </div>

@@ -22,11 +22,12 @@ export function ProfileEditor({ setup = false }: { setup?: boolean }) {
   const [reset, setReset] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController();
-    axios.get<Profile>(endpoint, { signal: controller.signal, timeout: 5000 })
-      .then(res => setData(res.data))
-      .catch(() => { if (!controller.signal.aborted) setError("Profile unavailable. Check local storage."); });
-    return () => controller.abort();
+    // Let the short local read finish when navigating away. Ignore stale results.
+    let mounted = true;
+    axios.get<Profile>(endpoint, { timeout: 5000 })
+      .then(res => { if (mounted) setData(res.data); })
+      .catch(() => { if (mounted) setError("Profile unavailable. Check local storage."); });
+    return () => { mounted = false; };
   }, []);
 
   async function save(next: Profile, confirmed = confirm) {

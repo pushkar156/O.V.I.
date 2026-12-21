@@ -56,6 +56,12 @@ def run_stage(storage, stage):
 
         async def stream(messages):
             prompt = messages[-1]["content"]
+            if stage == "accessibility":
+                assert prompt == "Synthetic layout fixture"
+                checked.append(prompt)
+                yield "मराठी\n\n```text\n" + "abcdefgh" * 100 + "\n```"
+                await asyncio.sleep(90)
+                return
             if prompt == "Synthetic slow stream":
                 yield "Partial"
                 await asyncio.sleep(20)

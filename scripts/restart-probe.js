@@ -43,6 +43,10 @@ module.exports = async function verify(contents, run, stage) {
   if (!await run("!!window.electron && !!document.querySelector('[aria-label=\"Conversation history\"]')")) {
     throw Error('Local Electron history controls missing');
   }
+  if (stage === 'accessibility') {
+    await require('./accessibility-probe')(contents, run, waitFor);
+    return;
+  }
   if (stage === 'profile' || stage === 'profile-return') {
     await waitFor(() => run("!!document.querySelector('textarea:not([readonly])')"), 'No composer');
     if (stage === 'profile') {

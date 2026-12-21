@@ -85,10 +85,23 @@ venv/Scripts/python.exe -m pip install -r requirements-test.txt
 venv/Scripts/python.exe -B -m pytest tests
 venv/Scripts/python.exe -B -m tests.verify_memory_save
 venv/Scripts/python.exe -B scripts/test_desktop_chat.py
-# Two independent local desktop launches using disposable data and nomic-embed-text
+# Three isolated launches with local Qwen and disposable SQLite storage
 venv/Scripts/python.exe -B scripts/verify_local_restart.py
+# Exercise Midnight Fusion with a synthetic stream in a temporary desktop profile
+venv/Scripts/python.exe -B scripts/verify_accessibility.py
 npm run build --prefix apps/web
 ```
+
+The restart check uses real local answers for recall, correction and deletion.
+It sets temperature to zero in the isolated test runner for reproducibility.
+Ordinary chat still uses the model's sampling defaults and wording can vary.
+It injects a slow stream, timeout and unavailable model for repeatable recovery checks.
+The accessibility check opens and resizes an Electron window. The smallest tested
+window is 800×600. The check also covers 1024×768, 1200×800 and maximized in
+both themes at 100%, 125% and 150% Electron zoom. It checks keyboard focus,
+accessible names, simulated input composition, reduced motion, selected text
+contrast pairs and control bounds. Windows display settings stay unchanged.
+Physical IME and screen-reader operation require separate manual testing.
 
 ## Local chat without voice or system tools
 

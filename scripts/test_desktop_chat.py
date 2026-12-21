@@ -185,6 +185,10 @@ def run(work, *, local=False, model=MODEL, storage=None, probe=False, stage=""):
                     or not marker.is_file() or marker.read_text() != "OK"):
                 raise RuntimeError(f"Desktop chat failed (Electron exit {code})")
             print("PASS:", stage or "Electron composer -> FastAPI -> local model -> rendered OK", flush=True)
+            if stage == "accessibility":
+                report = json.loads((profile / "layout.json").read_text())
+                print("Views:", report["count"], "minimum contrast:", report["contrast"],
+                      "configurations:", len(report["sizes"]), "maximized:", report["sizes"][-1][1], flush=True)
 
 
 def launch(**options):

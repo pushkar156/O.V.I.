@@ -125,7 +125,7 @@ export function FusionDesktop(props: Props) {
   const rows = sessions.filter(s => s.title.toLowerCase().includes(query.trim().toLowerCase()));
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (palette.current?.open) return;
+      if (palette.current?.open || e.isComposing) return;
       if (e.key === "Escape" && busy) stop();
       if (!e.ctrlKey || e.altKey) return;
       if (/^[1-4]$/.test(e.key)) {
@@ -162,7 +162,7 @@ export function FusionDesktop(props: Props) {
         <span role="status" className={online ? "mf-online" : ""}>{guest ? "Guest" : online ? "Local" : "Offline"}</span>
         {electron && <>
           <button title="Minimize" onClick={() => window.electron.minimize()}><Icon n="minus"/></button>
-          <button title="Maximize or restore" onClick={() => window.electron.toggleMaximize()}>□</button>
+          <button aria-label="Maximize or restore" title="Maximize or restore" onClick={() => window.electron.toggleMaximize()}>□</button>
           <button title="Close" onClick={() => window.electron.close()}><Icon n="x"/></button>
         </>}
       </div>
@@ -189,7 +189,7 @@ export function FusionDesktop(props: Props) {
         </div>
         <footer>{tabs.slice(guest ? 5 : 4).map((item,i) => tab(item,i+4))}</footer>
       </aside>}
-      <main>
+      <main aria-label={page}>
         <Ribbon/>
         <Ribbon bottom/>
         {page === "Memory" ? <div className="mf-memory">{children}</div> :
@@ -217,7 +217,7 @@ export function FusionDesktop(props: Props) {
     }}>
       <input autoFocus value={filter} placeholder="Go to…" aria-label="Find a workspace" onChange={e => setFilter(e.target.value)}
         onKeyDown={e => {
-          if (e.key === "Enter") palette.current?.querySelector<HTMLButtonElement>("button[data-page]")?.click();
+          if (e.key === "Enter" && !e.nativeEvent.isComposing) palette.current?.querySelector<HTMLButtonElement>("button[data-page]")?.click();
         }}/>
       {tabs.filter(([name]) => !(guest && name === "Memory") && name.toLowerCase().includes(filter.toLowerCase())).map(([name, icon]) =>
         <button key={name} data-page={name} onClick={() => { palette.current?.close(); navigate(name); }}><Icon n={icon}/>{name}</button>)}
