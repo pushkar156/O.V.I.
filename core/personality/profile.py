@@ -1,5 +1,6 @@
 """Local installation preferences. Never import a user's name from source defaults."""
 import unicodedata
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -15,6 +16,10 @@ router = APIRouter(prefix="/api/profile")
 class Preferences(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(default="", max_length=64)
+    language: Literal["Match message", "English", "Marathi", "Marathi + English"] = "Match message"
+    tone: Literal["Warm", "Neutral", "Formal"] = "Warm"
+    length: Literal["Concise", "Balanced", "Detailed"] = "Balanced"
+    level: Literal["Adaptive", "Beginner", "Technical"] = "Adaptive"
 
     @field_validator("name")
     @classmethod

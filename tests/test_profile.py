@@ -34,6 +34,29 @@ def test_model_receives_confirmed_person_and_history(local_store, monkeypatch):
         assert all("Lina" not in r["content"] for r in c.get("/api/chat/history/" + cid).json())
 
 
+def test_style_does_not_change_after_temporary_request(local_store, monkeypatch):
+    seen = []
+
+    async def stream(messages):
+        seen.append(messages)
+        yield "OK"
+
+    monkeypatch.setattr(ollama_client, "stream_chat", stream)
+    with TestClient(local_store) as c:
+        preferences = dict(name="मीरा", language="Marathi + English", length="Detailed",
+                           tone="Formal", level="Technical", revision=0)
+        assert c.post("/api/profile", json=dict(preferences, language="invalid")).status_code == 422
+        assert c.post("/api/profile", json=preferences).status_code == 200
+        for message in ("Call me May for this turn only. Reply in English.", "माझं नाव काय आहे?"):
+            c.post("/api/chat/stream", json=dict(message=message))
+        for request in seen:
+            system = request[0]["content"]
+            assert all(t in system for t in ("मीरा", "Marathi", "English", "Formal", "Technical", "Detailed"))
+            assert "May" not in system
+    with TestClient(local_store) as c:
+        assert c.get("/api/profile").json() == dict(preferences, revision=1)
+
+
 def test_local_setup_and_restart(local_store):
     with TestClient(local_store) as c:
         assert c.get("/api/profile").json()["revision"] == 0

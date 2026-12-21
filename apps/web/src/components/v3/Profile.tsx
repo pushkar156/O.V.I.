@@ -4,7 +4,13 @@ import axios from "axios";
 import { useEffect, useState } from "react";
 import { apiOrigin } from "@/lib/ovi-client";
 
-type Profile = { name: string; revision: number };
+const options = {
+  language: ["Match message", "English", "Marathi", "Marathi + English"],
+  tone: ["Warm", "Neutral", "Formal"],
+  length: ["Concise", "Balanced", "Detailed"],
+  level: ["Adaptive", "Beginner", "Technical"],
+};
+type Profile = { name: string; revision: number } & Record<keyof typeof options, string>;
 const endpoint = apiOrigin + "/api/profile";
 
 export function ProfileEditor({ setup = false }: { setup?: boolean }) {
@@ -47,8 +53,18 @@ export function ProfileEditor({ setup = false }: { setup?: boolean }) {
       <input value={data.name} maxLength={64} disabled={busy} autoComplete="off"
         onChange={e => { setData({...data, name:e.target.value}); setConfirm(false); setSaved(false); }}/>
     </label>
+    {!setup && <div className="grid gap-x-4 sm:grid-cols-2">
+      {(Object.keys(options) as (keyof typeof options)[]).map(key =>
+        <label key={key}>{({language:"Reply language", tone:"Tone", length:"Reply length", level:"Technical depth"})[key]}
+          <select disabled={busy} value={data[key]} onChange={e => {
+            setData({...data, [key]:e.target.value}); setSaved(false);
+          }}>
+            {options[key].map(value => <option key={value}>{value}</option>)}
+          </select>
+        </label>)}
+    </div>}
     <div className="mf-actions">
-      <button className="mf-primary" disabled={busy || !data.name.trim()}>{busy ? "Saving…" : confirm ? "Confirm profile priority" : "Save profile"}</button>
+      <button className="mf-primary" disabled={busy || (setup && !data.name.trim())}>{busy ? "Saving…" : confirm ? "Confirm profile priority" : "Save profile"}</button>
       {setup && <button type="button" disabled={busy} onClick={() => save({...data,name:""})}>Skip</button>}
     </div>
     {error ? <p role="alert">{error}</p> : saved && <p role="status">Profile saved</p>}
