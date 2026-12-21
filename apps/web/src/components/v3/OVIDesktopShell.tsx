@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { localDesktop, streamTurn, Session, HistoryLine } from "@/lib/local-chat";
 import { oviClient } from "@/lib/ovi-client";
 import { cx, Icon, Kbd } from "./Icons";
 import { Orb, ORB_STATES } from "./Orb";
@@ -96,6 +97,10 @@ export function OVIDesktopShell() {
   const [conversationId, setConversationId] = useState<string | undefined>(undefined);
   const [isElectron, setIsElectron] = useState(false);
 
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const active = useRef<AbortController | null>(null);
+  const selection = useRef(0);
+
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const toastT = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -130,6 +135,32 @@ export function OVIDesktopShell() {
     });
   }, [later]);
 
+  const loadHistory = useCallback(async (id: string) => {
+    if (active.current) return;
+    const ticket = ++selection.current;
+    try {
+      const rows: HistoryLine[] = await oviClient.getChatHistory(id);
+      if (ticket !== selection.current) return;
+      setConversationId(id);
+      setMessages(rows.map((line, index): ChatMessage => line.role === "user"
+        ? { id: index, role: "user", text: line.content, via: "text" }
+        : { id: index, role: "assistant", text: line.content }));
+    } catch {
+      toast("Could not load local history.");
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    if (!localDesktop) return;
+    let live = true;
+    oviClient.getChatSessions().then((rows: Session[]) => {
+      if (!live || selection.current !== 0) return;
+      setSessions(rows);
+      if (rows.length && selection.current === 0) loadHistory(rows[0].id);
+    }).catch(() => toast("Could not load local conversations."));
+    return () => { live = false; active.current?.abort(); };
+  }, [loadHistory, toast]);
+
   const updTool = (id: number, patch: Partial<{ progress: number; undone: boolean }>) => {
     setMessages((ms) => ms.map((m) => (m.id === id && m.role === "tool" ? { ...m, tool: { ...m.tool, ...patch } } : m)));
   };
@@ -158,12 +189,51 @@ export function OVIDesktopShell() {
 
   const run = useCallback(
     async (text: string, via: "text" | "voice" = "text") => {
-      if (!text.trim()) return;
+      if (!text.trim() || active.current) return;
       setView("chat");
       setPalette(false);
       const uid = Date.now();
       setMessages((m) => [...m, { id: uid, role: "user", text, via }]);
       setVoice("thinking");
+
+      if (localDesktop) {
+        ++selection.current;
+        const controller = new AbortController();
+        active.current = controller;
+        const replyId = uid + 1;
+        let answer = "";
+        setStreamingId(replyId);
+        const display = (value: string) => {
+          if (active.current !== controller) return;
+          setMessages(rows => [...rows.filter(row => row.id !== replyId),
+            { id: replyId, role: "assistant", text: value }]);
+        };
+        try {
+          const id = await streamTurn(text, conversationId, controller.signal, part => {
+            answer += part;
+            display(answer);
+          });
+          if (active.current !== controller) return;
+          setConversationId(id);
+          setBackendOnline(true);
+          setSessions(rows => [{ id, title: rows.find(row => row.id === id)?.title || text.slice(0, 64) },
+            ...rows.filter(row => row.id !== id)]);
+        } catch (error) {
+          const offline = error instanceof TypeError;
+          const reason = controller.signal.aborted ? "Stopped." : offline
+            ? "Local backend disconnected. Restart the local desktop."
+            : error instanceof Error ? error.message : "Local chat failed.";
+          if (offline && !controller.signal.aborted) setBackendOnline(false);
+          display(answer ? answer + "\n\n" + reason : reason);
+        } finally {
+          if (active.current === controller) {
+            active.current = null;
+            setStreamingId(null);
+            setVoice("idle");
+          }
+        }
+        return;
+      }
 
       try {
         const res = await oviClient.chat(text, conversationId);
@@ -218,6 +288,7 @@ export function OVIDesktopShell() {
   );
 
   const onMic = useCallback(async () => {
+    if (localDesktop) return toast("Microphone disabled in local chat.");
     if (voice === "listening") {
       try {
         const blob = await oviClient.stopRecording();
@@ -266,6 +337,9 @@ export function OVIDesktopShell() {
   };
 
   const newChat = () => {
+    ++selection.current;
+    active.current?.abort();
+    active.current = null;
     timers.current.forEach(clearTimeout);
     timers.current = [];
     setMessages([]);
@@ -284,7 +358,8 @@ export function OVIDesktopShell() {
         return;
       }
       if (e.key === "Escape") {
-        if (palette) setPalette(false);
+        if (active.current) active.current.abort();
+        else if (palette) setPalette(false);
         else if (voice === "listening") onMic();
       }
       if (e.ctrlKey && !e.altKey && ["1", "2", "3", "4"].includes(e.key)) {
@@ -487,6 +562,8 @@ export function OVIDesktopShell() {
                   onMic={onMic}
                   onUndo={onUndo}
                   onNewChat={newChat}
+                  history={localDesktop ? { sessions, conversationId, loadHistory,
+                    stop: () => active.current?.abort() } : undefined}
                   onPalette={() => setPalette(true)}
                 />
               )}

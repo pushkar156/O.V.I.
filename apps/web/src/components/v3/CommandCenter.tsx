@@ -16,6 +16,7 @@ export function CommandCenter({
   onMic,
   onUndo,
   onNewChat,
+  history,
   onPalette,
 }: {
   messages: ChatMessage[];
@@ -26,6 +27,12 @@ export function CommandCenter({
   onMic: () => void;
   onUndo: (id: number) => void;
   onNewChat: () => void;
+  history?: {
+    sessions: { id: string; title: string }[];
+    conversationId?: string;
+    loadHistory: (id: string) => void;
+    stop: () => void;
+  };
   onPalette: () => void;
 }) {
   const [input, setInput] = useState("");
@@ -53,11 +60,20 @@ export function CommandCenter({
         <div className="flex items-baseline gap-3 min-w-0">
           <h1 className="text-[15px] font-medium tracking-tight">Command Center</h1>
           <span className="text-[12px] text-faint truncate">
-            {messages.length ? "Session · today" : "New session"}
+            {messages.length ? (history ? "Local session" : "Session · today") : "New session"}
           </span>
         </div>
         <div className="flex items-center gap-2">
-          {ACTIONS.map((a) => (
+          {history && (
+            <select aria-label="Conversation history" className="bg-surface max-w-48 text-sm"
+              value={history.conversationId ?? ""} disabled={streamingId !== null}
+              onChange={e => history.loadHistory(e.target.value)}>
+              <option disabled value="">History</option>
+              {history.sessions.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}
+            </select>
+          )}
+          {history && streamingId !== null && <Btn subtle onClick={history.stop}>Stop</Btn>}
+          {!history && ACTIONS.map((a) => (
             <button
               key={a.id}
               type="button"
@@ -85,10 +101,10 @@ export function CommandCenter({
               {greeting()}, {USER_NAME}.
             </h2>
             <p className="text-muted text-[14px] mt-3">
-              Say <em className="font-serif text-ink text-[16px]">Hey OVI</em>, press <Kbd k="Ctrl J" /> to talk, or pick up where you left off.
+              {history ? "Type a message or open a saved conversation. Voice is off." : <>Say <em className="font-serif text-ink text-[16px]">Hey OVI</em>, press <Kbd k="Ctrl J" /> to talk, or pick up where you left off.</>}
             </p>
             <div className="grid grid-cols-2 gap-2.5 mt-9 w-[560px]">
-              {ACTIONS.map((a) => (
+              {!history && ACTIONS.map((a) => (
                 <button
                   key={a.id}
                   type="button"

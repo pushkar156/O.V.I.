@@ -19,6 +19,7 @@ lib/
 !/apps/web/src/lib/
 /apps/web/src/lib/*
 !/apps/web/src/lib/ovi-client.ts
+!/apps/web/src/lib/local-chat.ts
 !/apps/web/src/lib/utils.ts
 !/apps/mobile/src/lib/
 /apps/mobile/src/lib/*

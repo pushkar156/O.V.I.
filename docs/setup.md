@@ -96,6 +96,11 @@ Add `--probe` for an isolated synthetic turn. Close the window to stop this run.
 The launcher checks ports 3000 and 8000, uses a private loopback Ollama instance,
 and isolates the Next build and Electron profile. It never clears occupied ports or runs dependency sync.
 
+The local launcher streams replies as they arrive. Use Stop or Escape to cancel.
+Only completed turns are saved under `data/local/chat.db`. The most recently updated
+conversation reopens on startup. Choose History for an older session or New for a fresh one.
+The smoke test uses temporary data instead.
+
 ## Step 3 — Normal desktop startup
 
 Run the following from the project root. Electron starts the backend and dashboard. Leave ports 3000 and 8000 free. Normal startup uses persistent data and can download and activate wake-word components. The separate OVI.bat launcher requests elevation, stops processes on those ports and synchronizes dependencies.

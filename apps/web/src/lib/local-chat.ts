@@ -1,0 +1,32 @@
+export const localDesktop = process.env.NEXT_PUBLIC_OVI_LOCAL === "1";
+export type Session = { id: string; title: string };
+export type HistoryLine = { role: "user" | "assistant"; content: string };
+
+export async function streamTurn(message: string, conversation_id: string | undefined,
+  signal: AbortSignal, append: (text: string) => void): Promise<string> {
+  const response = await fetch("http://localhost:8000/api/chat/stream", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, conversation_id }), signal,
+  });
+  if (!response.ok || !response.body) throw Error(response.status === 422
+    ? "Check message length (1–32,000 characters)." : "Local chat unavailable. Restart the local desktop.");
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) throw Error("Connection interrupted before the turn was saved.");
+      pending += value;
+      const lines = pending.split("\n");
+      pending = lines.pop()!;
+      for (const line of lines) {
+        const item = JSON.parse(line);
+        if (item.error) throw Error(item.error);
+        if (item.delta) append(item.delta);
+        if (item.done) return item.conversation_id;
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}

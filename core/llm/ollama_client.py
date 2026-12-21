@@ -1,3 +1,5 @@
+from contextlib import aclosing
+
 import ollama
 from loguru import logger
 from typing import AsyncGenerator, Dict, List, Optional, Any
@@ -89,22 +91,17 @@ class OllamaClient:
 
     async def stream_chat(self, messages: List[Dict[str, str]]) -> AsyncGenerator[str, None]:
         """Streaming response generator for real-time UI interaction."""
-        try:
-            stream = await self.client.chat(
-                model=self.model,
-                messages=messages,
-                stream=True,
-                options={
-                    "num_gpu": settings.OLLAMA_NUM_GPU,
-                    "num_ctx": settings.OLLAMA_NUM_CTX
-                }
-            )
+        stream = await self.client.chat(
+            model=self.model, messages=messages, stream=True, think=False,
+            options={"num_gpu": settings.OLLAMA_NUM_GPU, "num_ctx": settings.OLLAMA_NUM_CTX},
+        )
+        async with aclosing(stream):
             async for chunk in stream:
-                if 'message' in chunk and 'content' in chunk['message']:
-                    yield chunk['message']['content']
-        except Exception as e:
-            logger.error(f"Ollama streaming chat failed: {e}")
-            yield f"\n[Error: {e}]"
+                if chunk.message.content:
+                    yield chunk.message.content
+                if chunk.done:
+                    return
+        raise ConnectionError("Local model stream ended prematurely")
 
     async def get_embeddings(self, text: str, model: str = "nomic-embed-text") -> List[float]:
         """Convert text into a vector representation."""

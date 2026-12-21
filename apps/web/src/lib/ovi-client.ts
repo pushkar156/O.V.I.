@@ -59,12 +59,12 @@ export class OVIClient {
   }
 
   async getChatSessions() {
-    const res = await axios.get(`${API_BASE}/chat/sessions`);
+    const res = await axios.get(`${API_BASE}/chat/sessions`, { timeout: 10000 });
     return res.data;
   }
 
   async getChatHistory(conversationId: string) {
-    const res = await axios.get(`${API_BASE}/chat/history/${conversationId}`);
+    const res = await axios.get(`${API_BASE}/chat/history/${conversationId}`, { timeout: 10000 });
     return res.data;
   }
 

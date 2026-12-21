@@ -1,4 +1,4 @@
-from sqlalchemy.future import select
+from sqlalchemy import literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Dict, Any, Optional
 from loguru import logger
@@ -39,14 +39,26 @@ class ShortTermMemory:
                 logger.error(f"Failed to add message to memory: {e}")
                 await session.rollback()
 
-    async def get_history(self, conversation_id: str, limit: int = 10) -> List[Dict[str, str]]:
+    async def save_turn(self, conversation_id: str, question: str, answer: str):
+        """Commit the pair together. A cancelled stream leaves no partial turn."""
+        from datetime import datetime
+        async with AsyncSessionLocal.begin() as session:
+            conversation = await session.get(Conversation, conversation_id)
+            if conversation is None:
+                conversation = Conversation(id=conversation_id, title=question[:64])
+                session.add(conversation)
+            conversation.updated_at = datetime.utcnow()
+            for role, text in (("user", question), ("assistant", answer)):
+                session.add(Message(conversation_id=conversation_id, role=role, content=text))
+
+    async def get_history(self, conversation_id: str, limit: Optional[int] = 10) -> List[Dict[str, str]]:
         """Retrieves the last N messages for a conversation as a list of dicts."""
         async with AsyncSessionLocal() as session:
             try:
                 stmt = (
                     select(Message)
                     .where(Message.conversation_id == conversation_id)
-                    .order_by(Message.timestamp.desc())
+                    .order_by(Message.timestamp.desc(), literal_column("rowid").desc())
                     .limit(limit)
                 )
                 result = await session.execute(stmt)
@@ -58,14 +70,13 @@ class ShortTermMemory:
                     for msg in reversed(messages)
                 ]
             except Exception as e:
-                logger.error(f"Failed to retrieve history: {e}")
-                return []
+                raise RuntimeError("Conversation history unavailable") from e
 
     async def get_conversations(self) -> List[Dict[str, Any]]:
         """Retrieves a list of all conversations."""
         async with AsyncSessionLocal() as session:
             try:
-                stmt = select(Conversation).order_by(Conversation.created_at.desc())
+                stmt = select(Conversation).order_by(Conversation.updated_at.desc(), Conversation.created_at.desc())
                 result = await session.execute(stmt)
                 conversations = result.scalars().all()
                 
@@ -78,8 +89,7 @@ class ShortTermMemory:
                     for conv in conversations
                 ]
             except Exception as e:
-                logger.error(f"Failed to list conversations: {e}")
-                return []
+                raise RuntimeError("Conversation list unavailable") from e
 
     async def update_conversation_title(self, conversation_id: str, new_title: str):
         """Updates the title of an existing conversation."""
@@ -113,7 +123,7 @@ class ShortTermMemory:
         """Retrieves the ID of the most recently created conversation."""
         async with AsyncSessionLocal() as session:
             try:
-                stmt = select(Conversation).order_by(Conversation.created_at.desc()).limit(1)
+                stmt = select(Conversation).order_by(Conversation.updated_at.desc(), Conversation.created_at.desc()).limit(1)
                 result = await session.execute(stmt)
                 conv = result.scalar_one_or_none()
                 return conv.id if conv else None

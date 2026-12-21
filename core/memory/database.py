@@ -32,6 +32,7 @@ async def init_db():
         logger.info(f"Database initialized at {settings.MEMORY_DB_PATH}")
     except Exception as e:
         logger.error(f"Failed to initialize database: {e}")
+        raise
 
 async def get_db():
     """Dependency for getting an async database session."""
