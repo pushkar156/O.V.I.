@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from core.memory import explicit
+from core.memory import explicit, learning
 from core.memory.database import init_db, close_db
 from core.memory.short_term import memory_manager
 from core.config import settings
@@ -115,13 +115,18 @@ async def generate(turn):
         yield event(error="The local model returned no text. Please retry.")
         return
     try:
-        if not await memory_manager.save_turn(cid, turn.message, answer, source=explicit.source(), since=since):
+        user_id = await memory_manager.save_turn(cid, turn.message, answer, source=explicit.source(), since=since)
+        if not user_id:
             yield event(error="Memory changed during generation. Retry this message.")
             return
     except Exception:
         yield event(error="Reply received but not saved. Check local storage.")
         return
-    yield event(done=True, conversation_id=cid)
+    try:
+        offer = await learning.suggest(turn.message, user_id)
+    except Exception:
+        offer = None  # A suggestion failure must never undo a saved conversation.
+    yield event(done=True, conversation_id=cid, suggestion=offer)
 
 
 def create_app():
@@ -133,6 +138,7 @@ def create_app():
                        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type"])
 
     app.include_router(explicit.router)
+    app.include_router(learning.router)
     app.include_router(profile.router)
 
     @app.get("/health")

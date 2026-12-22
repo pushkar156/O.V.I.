@@ -17,7 +17,9 @@ from core.memory.schema import ContextBoundary, SavedFact, WithheldFact, FactDet
 router = APIRouter(prefix="/api/memory")
 SECRET = re.compile(
     r"(?i)\b(password|passphrase|pin code|api[ _-]?key|private key|secret|access token|"
-    r"bearer|recovery phrase|otp)\b|(?:sk-|gh[pousr]_|github_pat_)[\w-]{10,}|AKIA[A-Z0-9]{16}"
+    r"bearer|recovery phrase|otp|पासवर्ड|गुप्तशब्द|auth token|seed phrase|security code)\b|"
+    r"(?:sk-|gh[pousr]_|github_pat_)[\w-]{10,}|AKIA[A-Z0-9]{16}|"
+    r"(?:password|token|passwd|pwd|cookie|secret|api[_ -]?key)\s*[:=]|(?:\d[ -]?){13,19}\b"
 )
 
 
@@ -90,6 +92,8 @@ async def embed(text):
 
 @router.get("")
 async def listing():
+    if os.getenv("OVI_GUEST") == "1":
+        return {"project": "", "items": []}
     async with database.AsyncSessionLocal() as db:
         rows = await db.execute(select(SavedFact, FactDetails).join(FactDetails).where(
             SavedFact.scope.in_(scopes())).order_by(SavedFact.updated.desc()))
@@ -133,6 +137,8 @@ async def write(entry, origin, *, fact_id=None, reference=None):
 
 
 async def find(db, fact_id):
+    if os.getenv("OVI_GUEST") == "1":
+        raise HTTPException(403, "Guest sessions cannot access saved memories.")
     row = await db.get(SavedFact, fact_id)
     if not row or row.scope not in scopes():
         raise HTTPException(404, "No such memory in this scope.")
@@ -186,7 +192,7 @@ async def current_boundary():
 async def context(query, *, skip_lookup=False):
     async with database.AsyncSessionLocal() as db:
         since = await boundary(db)
-        if skip_lookup:
+        if skip_lookup or os.getenv("OVI_GUEST") == "1":
             return since, []
         rows = (await db.scalars(select(SavedFact).where(
             SavedFact.scope.in_(scopes()), ~SavedFact.id.in_(select(WithheldFact.fact_id))))).all()

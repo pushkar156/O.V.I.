@@ -55,6 +55,12 @@ class SavedFact(Base):
     updated = Column(DateTime, nullable=False)
 
 
+class LearningPolicy(Base):
+    __tablename__ = "learning_policy"
+    id = Column(Integer, primary_key=True)
+    paused = Column(Integer, nullable=False)
+
+
 class FactDetails(Base):
     """Additive metadata for both legacy and new approved memories."""
     __tablename__ = "fact_details"

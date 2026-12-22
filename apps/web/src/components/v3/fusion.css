@@ -227,6 +227,12 @@
 .mf-settings button { margin-top: 14px; }
 .mf-memory { height: 100%; overflow: auto; overflow-wrap: anywhere; }
 .mf-memory input { min-width: 0; }
+.mf-learn { margin: 12px 0; padding: 14px; border: 1px solid var(--rim); border-radius: 16px; background: var(--panel); overflow-wrap: anywhere; }
+.mf-learn .mf-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.mf-learn :is(button,input,select) { color: var(--text); border: 1px solid var(--rim); border-radius: 10px; padding: 7px 10px; background: var(--panel); max-width: 100%; }
+.mf-learn input { min-width: 0; flex: 1 1 180px; }
+.mf-learn button:hover { border-color: var(--accent); }
+.mf-learn small { color: var(--accent); }
 .mf-memory .scroll::-webkit-scrollbar-thumb { background-color: var(--rim); }
 .mf-actions { flex-wrap: wrap; gap: 6px; }
 .mf-diff { margin: 20px 0; border: 1px solid var(--rim); border-radius: 12px; overflow: hidden; background: var(--base); }

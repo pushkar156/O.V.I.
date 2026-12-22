@@ -246,7 +246,10 @@ export function OVIDesktopShell() {
           const id = await streamTurn(text, conversationId, controller.signal, part => {
             answer += part;
             display(answer);
-          }, toast);
+          }, toast, details => {
+            if (active.current === controller) setMessages(rows => rows.map(row =>
+              row.id === replyId && row.role === "assistant" ? { ...row, details } : row));
+          });
           if (active.current !== controller) return;
           if (id === null) {
             await refreshMemories();
@@ -445,7 +448,10 @@ export function OVIDesktopShell() {
         electron={isElectron} online={backendOnline} model={model} toast={toast} notice={toastMsg}
         sessions={sessions} current={conversationId} loading={loading} messages={messages}
         busy={streamingId !== null} send={run} stop={() => active.current?.abort()}
-        load={loadHistory} reset={newChat}
+        load={loadHistory} reset={newChat} refresh={refreshMemories}
+        dismissOffer={id => setMessages(rows => rows.map(row =>
+          row.id === id && row.role === "assistant" ?
+            { ...row, details: { ...row.details, suggestion: undefined } } : row))}
       >
         <MemoryView local={{ project, refreshMemories }} memories={memories} setMemories={setMemories} toast={toast} />
       </FusionDesktop>

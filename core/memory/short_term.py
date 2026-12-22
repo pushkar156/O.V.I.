@@ -56,8 +56,13 @@ class ShortTermMemory:
                 raise ValueError("Conversation outside active project")
             conversation.updated_at = datetime.utcnow()
             for role, text in (("user", question), ("assistant", answer)):
-                session.add(Message(conversation_id=conversation_id, role=role, content=text))
-        return True
+                message = Message(conversation_id=conversation_id, role=role, content=text)
+                session.add(message)
+                if role == "user":
+                    user = message
+            await session.flush()
+            user_id = user.id
+        return user_id
 
     async def get_history(self, conversation_id: str, limit: Optional[int] = 10, *, source=None, since=None) -> List[Dict[str, str]]:
         """Retrieves the last N messages for a conversation as a list of dicts."""

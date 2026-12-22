@@ -5,6 +5,7 @@ import type { Session } from "@/lib/local-chat";
 import { Icon } from "./Icons";
 import { Markdown } from "./Markdown";
 import { ProfileEditor } from "./Profile";
+import { Suggestion } from "./Suggestion";
 import type { ChatMessage } from "./types";
 import { Preview, PreviewSidebar, Ribbon } from "./FusionPreviews";
 import "./fusion.css";
@@ -17,6 +18,8 @@ const tabs = [
 type Page = typeof tabs[number][0];
 
 type Props = {
+  refresh: () => Promise<void>;
+  dismissOffer: (id: number) => void;
   children: ReactNode;
   electron: boolean;
   online: boolean;
@@ -90,6 +93,9 @@ function Chat({ data, draft, edit, settings }: {
           m.role === "assistant" && <article key={m.id} data-assistant-message="">
             <strong className="mf-brand"><Mark/>OVI</strong>
             <Markdown text={m.text}/>
+            {!guest && m.details?.suggestion && m === messages.at(-1) &&
+              <Suggestion offer={m.details.suggestion} refresh={data.refresh}
+                dismiss={() => data.dismissOffer(m.id)}/>}
             {(!busy || m !== messages.at(-1)) &&
               <button className="mf-copy" onClick={() => copy(m.text)}>Copy</button>}
           </article>)}

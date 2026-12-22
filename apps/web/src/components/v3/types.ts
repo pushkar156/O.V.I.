@@ -16,7 +16,7 @@ export interface ToolPayload {
 export type ChatMessage =
   | { id: number; role: "user"; text: string; via: "voice" | "text" }
   | { id: number; role: "tool"; tool: ToolPayload }
-  | { id: number; role: "assistant"; text: string };
+  | { id: number; role: "assistant"; text: string; details?: import("@/lib/local-chat").TurnDetails };
 
 export type MemoryCategory = "Preference" | "Person" | "Project" | "Routine" | "Fact";
 
