@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from core.memory import explicit, learning, revisions
+from core.memory import explicit, learning, controls
 from core.memory.database import init_db, close_db
 from core.memory.short_term import memory_manager
 from core.config import settings
@@ -146,6 +146,7 @@ def create_app():
 
     app.include_router(explicit.router)
     app.include_router(learning.router)
+    app.include_router(controls.router)
     app.include_router(profile.router)
 
     @app.get("/health")

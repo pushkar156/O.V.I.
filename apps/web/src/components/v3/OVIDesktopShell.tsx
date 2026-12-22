@@ -9,6 +9,7 @@ import { Orb, ORB_STATES } from "./Orb";
 import { CommandCenter } from "./CommandCenter";
 import { FusionDesktop } from "./FusionDesktop";
 import { MemoryView } from "./MemoryView";
+import { MemoryDesk, Fact } from "./MemoryDesk";
 import { SystemView } from "./SystemView";
 import { SettingsView } from "./SettingsView";
 import { CommandPalette } from "./CommandPalette";
@@ -144,16 +145,14 @@ export function OVIDesktopShell() {
     });
   }, [later]);
 
+  const [facts, setFacts] = useState<Fact[]>([]);
   const refreshMemories = useCallback(async () => {
     try {
       const { data } = await axios.get(apiOrigin + "/api/memory", { timeout: 10000 });
       setProject(data.project);
-      setMemories(data.items.map((row: {id: number; text: string; scope: string; source: string; updated: string}) => ({
-        id: row.id, text: row.text, source: row.source, when: new Date(row.updated).toLocaleString(),
-        cat: row.scope === "personal" ? "Preference" : "Project", pinned: false, uses: 0,
-      })));
+      setFacts(data.items);
     } catch {
-      setMemories([]);
+      setFacts([]);
       toast("Could not load local memory.");
     }
   }, [toast]);
@@ -457,11 +456,13 @@ export function OVIDesktopShell() {
             newChat();
           } catch { toast("Transcript could not be deleted."); }
         }}
-        dismissOffer={id => setMessages(rows => rows.map(row =>
-          row.id === id && row.role === "assistant" ?
-            { ...row, details: { ...row.details, suggestion: undefined } } : row))}
+        dismissOffer={(id, message) => {
+          setMessages(rows => rows.map(row => row.id === id && row.role === "assistant" ?
+            { ...row, details: { ...row.details, suggestion: undefined } } : row));
+          toast(message);
+        }}
       >
-        <MemoryView local={{ project, refreshMemories }} memories={memories} setMemories={setMemories} toast={toast} />
+        <MemoryDesk project={project} facts={facts} refresh={refreshMemories}/>
       </FusionDesktop>
     );
   }

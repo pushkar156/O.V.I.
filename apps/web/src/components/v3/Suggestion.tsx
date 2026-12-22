@@ -4,7 +4,7 @@ import { apiOrigin } from "@/lib/ovi-client";
 import type { Offer } from "@/lib/local-chat";
 
 export function Suggestion({ offer, refresh, dismiss }: {
-  offer: Offer; refresh: () => Promise<void>; dismiss: () => void;
+  offer: Offer; refresh: () => Promise<void>; dismiss: (message: string) => void;
 }) {
   const [text, setText] = useState(offer.text);
   const [editing, edit] = useState(false);
@@ -19,7 +19,7 @@ export function Suggestion({ offer, refresh, dismiss }: {
         message_id: offer.message_id, scope: offer.scope, text,
       });
       await refresh();
-      dismiss();
+      dismiss(pause ? "Suggestions paused" : "Saved to Memory");
     } catch (e) {
       setError(axios.isAxiosError(e) && typeof e.response?.data?.detail === "string"
         ? e.response.data.detail : "Could not confirm. Check Memory before retrying.");
@@ -32,7 +32,7 @@ export function Suggestion({ offer, refresh, dismiss }: {
     <div className="mf-row">
       <button disabled={busy || !text.trim()} onClick={() => commit()}>Save</button>
       <button disabled={busy} onClick={() => edit(!editing)}>{editing ? "Preview" : "Edit"}</button>
-      <button disabled={busy} onClick={dismiss}>Skip</button>
+      <button disabled={busy} onClick={() => dismiss("Skipped · No memory saved")}>Skip</button>
       <button disabled={busy} onClick={() => commit(true)}>Pause suggestions</button>
     </div>
     {error && <p role="alert">{error}</p>}

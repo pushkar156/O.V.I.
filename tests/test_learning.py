@@ -138,3 +138,64 @@ def test_correct_forget_and_transcript_are_separate(client, monkeypatch):
     assert client.delete("/api/chat/history/" + cid).is_success
     assert not client.get("/api/chat/history/" + cid).json()
     assert client.get("/api/memory").json()["items"]
+
+
+def test_expiry_export_and_stale_delete(client):
+    first = client.post("/api/memory", json={"text": "My preferred ink is amber"}).json()
+    versions = {"versions": {first["id"]: first["updated"]}}
+    url = "/api/memory-controls/"
+    export = client.post(url + "export", json=versions).json()
+    assert export["memories"] == [first] and "vector" not in str(export)
+    cid = turn(client, "Which ink?")[-1]["conversation_id"]
+    change = dict(expected=first["updated"], pinned=True, expires="2020-01-01T00:00:00Z")
+    updated = client.post(url + "change/1", json=change).json()
+    assert updated["pinned"] and updated["expires"]
+    assert not turn(client, "Which ink?", cid)[-1]["used"]
+    assert client.post(url + "delete", json=versions).status_code == 409
+    change.update(expected=updated["updated"], expires=None)
+    assert client.post(url + "change/1", json=change).is_success
+    assert turn(client, "Which ink?")[-1]["used"]
+
+
+def test_interrupted_bulk_write_and_rebuild(local_store, monkeypatch):
+    async def embed(text):
+        return [1.]
+
+    monkeypatch.setattr(explicit, "embed", embed)
+    with TestClient(local_store, raise_server_exceptions=False) as api:
+        rows = [api.post("/api/memory", json={"text": name}).json() for name in ["alpha", "beta"]]
+        target = {"versions": {r["id"]: r["updated"] for r in rows}}
+        with sqlite3.connect(database.engine.url.database) as db:
+            db.execute("CREATE TRIGGER interrupt BEFORE DELETE ON saved_facts WHEN OLD.id=2 "
+                       "BEGIN SELECT RAISE(ABORT, 'synthetic'); END")
+        assert api.post("/api/memory-controls/delete", json=target).status_code == 500
+
+    with TestClient(local_store) as api:
+        assert len(api.get("/api/memory").json()["items"]) == 2
+        with sqlite3.connect(database.engine.url.database) as db:
+            db.execute("DROP TRIGGER interrupt")
+        assert api.post("/api/memory-controls/delete", json=target).is_success
+        assert api.post("/api/memory-controls/rebuild").json()["rebuilt"] == 0
+        assert not api.get("/api/memory").json()["items"]
+
+
+def test_edited_proposal_and_private_mode(client, monkeypatch):
+    seen = []
+
+    async def capture(messages):
+        seen.append(str(messages))
+        yield "OK"
+
+    monkeypatch.setattr(explicit.ollama_client, "stream_chat", capture)
+    event = turn(client, "I usually use short replies.")[-1]
+    offer = event["suggestion"]
+    assert client.post("/api/learning/approve", json={**offer, "text": "I prefer detailed replies"}).is_success
+    turn(client, "What replies do I prefer?", event["conversation_id"])
+    assert "short replies" not in seen[-1] and "detailed replies" in seen[-1]
+    for message in ["My PIN is 1234", "My OTP is 123456", "client_secret = synthetic"]:
+        assert "error" in turn(client, message)[0]
+    monkeypatch.setenv("OVI_GUEST", "1")
+    private = turn(client, "I prefer brief replies.")[-1]
+    assert not private["suggestion"] and not private["used"] and "detailed replies" not in seen[-1]
+    assert client.post("/api/learning/approve", json=offer).status_code == 409
+    assert client.post("/api/memory-controls/export", json={"versions": {1: "unknown"}}).status_code == 403

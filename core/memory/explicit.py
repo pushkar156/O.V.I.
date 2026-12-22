@@ -12,12 +12,14 @@ from sqlalchemy import select, func, text as sql
 
 from core.llm.ollama_client import ollama_client
 from core.memory import database, retrieval, revisions
-from core.memory.schema import ContextBoundary, SavedFact, WithheldFact, FactDetails
+from core.memory.schema import ContextBoundary, SavedFact, WithheldFact, FactDetails, TurnUse
 
 router = APIRouter(prefix="/api/memory")
 SECRET = re.compile(
     r"(?i)\b(password|passphrase|pin code|api[ _-]?key|private key|secret|access token|"
-    r"bearer|recovery phrase|otp|पासवर्ड|गुप्तशब्द|auth token|seed phrase|security code)\b|"
+    r"bearer|recovery phrase|otp|पासवर्ड|गुप्तशब्द|auth token|seed phrase|security code|"
+    r"access[_-]token|refresh[_-]token|client[_ -]secret|one[- ]time (?:password|code))\b|"
+    r"\b(?:pin|cvv)\s*(?:is|[:=])?\s*\d{3,8}\b|://[^/\s]+:[^/\s]+@|"
     r"(?:sk-|gh[pousr]_|github_pat_)[\w-]{10,}|AKIA[A-Z0-9]{16}|"
     r"(?:password|token|passwd|pwd|cookie|secret|api[_ -]?key)\s*[:=]|(?:\d[ -]?){13,19}\b"
 )
@@ -35,7 +37,7 @@ def classify(text, scope):
         return "goal"
     if re.search(r"\b(my (friend|brother|sister|manager|colleague|partner))\b|मित्र|मैत्रीण", text, re.I):
         return "person"
-    if re.search(r"\b(prefer|preferred|like|favorite|favourite|always use)\b|आवड|पसंत", text, re.I):
+    if re.search(r"\b(prefer|preferred|like|favorite|favourite|always|usually|rather|work best with)\b|आवड|पसंत|नेहमी", text, re.I):
         return "preference"
     if scope.startswith("project:") and re.search(r"\b(use|decided|chose|adopted)\b|ठरवल", text, re.I):
         return "decision"
@@ -121,7 +123,8 @@ async def write(entry, origin, *, fact_id=None, reference=None):
         if origin == "Suggestion":
             from core.memory.learning import paused
             from core.memory.schema import Message
-            if await paused(db) or not await db.get(Message, reference):
+            original = await db.get(Message, reference)
+            if await paused(db) or not original:
                 raise HTTPException(409, "Suggestion expired or paused.")
         topic = revisions.topic(text)
         for other in await db.scalars(select(SavedFact).where(SavedFact.scope == scope)):
@@ -155,6 +158,11 @@ async def write(entry, origin, *, fact_id=None, reference=None):
         meta.confirmed = row.updated
         meta.reference = reference or f"{origin}:{row.id}"
         meta.kind = entry.kind or classify(text, row.scope)
+        if origin == "Suggestion":
+            for use in await db.scalars(select(TurnUse).where(TurnUse.pair == reference)):
+                use.facts = sorted(set(use.facts) | {row.id})
+                if revisions.normalize(original.content) != revisions.normalize(text):
+                    use.hidden = 1
         await db.flush()
         return public(row, meta)
 
@@ -187,14 +195,20 @@ async def forget(fact_id: int):
     async with database.AsyncSessionLocal.begin() as db:
         await db.execute(sql("BEGIN IMMEDIATE"))
         row = await find(db, fact_id)
-        await revisions.redact(db, row, await db.get(FactDetails, row.id))
-        withheld = await db.get(WithheldFact, fact_id)
-        if withheld:
-            await db.delete(withheld)
-        await invalidate(db, row.scope)
-        await db.delete(await db.get(FactDetails, row.id))
-        await db.delete(row)
+        await remove(db, row)
     return {"deleted": fact_id}
+
+
+async def remove(db, row):
+    meta = await db.get(FactDetails, row.id)
+    await revisions.redact(db, row, meta)
+    withheld = await db.get(WithheldFact, row.id)
+    if withheld:
+        await db.delete(withheld)
+    await invalidate(db, row.scope)
+    await db.delete(meta)
+    await db.flush()
+    await db.delete(row)
 
 
 def cosine(a, b):

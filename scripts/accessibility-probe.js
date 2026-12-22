@@ -59,6 +59,8 @@ module.exports = async function verifyUI(contents, run, waitFor) {
   debuggerAPI.attach();
   const command = (name, params) => debuggerAPI.sendCommand(name, params);
   const press = async (keyCode, modifiers = []) => {
+    if (!window.isFocused()) window.focus();
+    await waitFor(() => run("document.hasFocus()"), 'Test window lost keyboard focus', 16);
     for (const type of ['keyDown','keyUp']) contents.sendInputEvent({ type, keyCode, modifiers });
     await pause(90);
   };
@@ -145,11 +147,12 @@ module.exports = async function verifyUI(contents, run, waitFor) {
         }
         for (const scale of [1,1.25,1.5]) {
           contents.setZoomFactor(scale);
-          await pause(140);
-          const actual = await run('[innerWidth, innerHeight]');
           const expected = size || window.getContentSize();
-          assert(actual.every((v, i) => Math.abs(v * scale - expected[i]) <= 2),
-            'Unexpected viewport ' + actual + ' at ' + scale + ' for ' + expected);
+          let actual;
+          await waitFor(async () => {
+            actual = await run('[innerWidth, innerHeight]');
+            return actual.every((v, i) => Math.abs(v * scale - expected[i]) <= 2);
+          }, 'Viewport did not settle at ' + scale + ' for ' + expected, 20);
           results.sizes.push([theme, expected, scale, actual]);
           for (const index of [1,2,3,4]) {
             await workspace(index);

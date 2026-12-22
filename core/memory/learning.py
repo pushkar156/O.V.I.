@@ -37,6 +37,8 @@ def candidate(text):
         return None
     if not re.fullmatch(
         r"(?:(?:actually,? )?i (?:generally |usually |really |always )?(?:prefer|like|use only|work best with) .+"
+        r"|i (?:always|usually) use .+|please (?:always|usually) (?:answer|reply|respond) .+"
+        r"|i(?:'d| would) rather (?:get|have|use) .+|मला .+ (?:हवं असतं|हवी असतात|हवे असतात)"
         r"|my (?:preferred|favo[u]?rite) .+ is .+|my goal is .+|i (?:aim|plan) to .+"
         r"|मला .+ (?:आवडत[ेोात]*|पसंत आहे)|माझ[ाीे] आवडत[ाीे] .+|मी नेहमी .+)[.!।]?",
         phrase, re.I

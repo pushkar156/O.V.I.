@@ -233,6 +233,17 @@
 .mf-learn input { min-width: 0; flex: 1 1 180px; }
 .mf-learn button:hover { border-color: var(--accent); }
 .mf-learn small { color: var(--accent); }
+.mf-desk { padding: 0 14px 24px; font-size: 14px; }
+.mf-desk .mf-heading { position: static; }
+.mf-desk fieldset { min-inline-size: 0; }
+.mf-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 14px; }
+.mf-columns .mf-learn { min-width: 0; margin-top: 0; max-height: 52vh; overflow: auto; }
+.mf-desk .mf-fact { display: block; width: 100%; text-align: left; margin-bottom: 6px; overflow-wrap: anywhere; }
+.mf-desk .mf-fact[aria-pressed=true] { border-color: var(--accent); }
+.mf-desk p { margin-block: 8px; }
+@media (max-width: 960px) {
+  .mf-columns { grid-template-columns: minmax(0, 1fr); }
+}
 .mf-memory .scroll::-webkit-scrollbar-thumb { background-color: var(--rim); }
 .mf-actions { flex-wrap: wrap; gap: 6px; }
 .mf-diff { margin: 20px 0; border: 1px solid var(--rim); border-radius: 12px; overflow: hidden; background: var(--base); }
@@ -280,8 +291,6 @@
   .fusion nav button { padding: 7px 10px; gap: 5px; }
   .fusion header { padding: 0 5px; }
   .mf-window button { width: 30px; }
-  .mf-memory > div > div:nth-child(2) { flex-direction: column; overflow: auto; }
-  .mf-memory > div > div:nth-child(2) > div { width: 100%; min-height: 260px; }
 }
 @media (max-width: 720px) {
   .fusion header { grid-template-columns: auto 1fr; min-height: 98px; }

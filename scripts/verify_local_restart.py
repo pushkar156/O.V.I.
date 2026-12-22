@@ -74,13 +74,22 @@ def run_stage(storage, stage):
             if stage == "forgotten":
                 context = str(messages).lower()
                 assert "violet" not in context and "turquoise" not in context
+            if stage == "learn-return":
+                context = str(messages).lower()
+                assert "cinnamon" not in context
+                if len(checked) < 2:
+                    assert "violet" in context
+                elif len(checked) == 2:
+                    assert "turquoise" in context and "violet" not in context
+                else:
+                    assert "violet" not in context and "turquoise" not in context
             checked.append(prompt)
             async with aclosing(original(messages)) as tokens:
                 async for token in tokens:
                     yield token
 
         ollama_client.stream_chat = stream
-        if stage in {"save", "recall", "forgotten"}:
+        if stage in {"save", "recall", "forgotten", "learn", "learn-return"}:
             ollama_client.client.chat = repeatable_chat
         try:
             with server(local, api_port) as turns:
@@ -91,7 +100,7 @@ def run_stage(storage, stage):
 
     desktop.chat_server = instrumented
     desktop.launch(local=True, probe=True, storage=storage, stage=stage)
-    assert len(checked) == (2 if stage == "recall" else 1)
+    assert len(checked) == {"recall": 2, "learn": 2, "learn-return": 5}.get(stage, 1)
     assert not any(k.startswith("core.voice") for k in sys.modules)
 
 

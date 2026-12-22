@@ -145,7 +145,7 @@ Only completed turns are saved under `data/local/chat.db`. The most recently upd
 conversation reopens on startup. Choose History for an older session or New for a fresh one.
 The smoke test uses temporary data instead.
 
-### Explicit local memory
+### Learning with your approval
 
 Install `nomic-embed-text` in Ollama for local memory. Use `--project "Example"` to name a project
 without granting access to any files. Each project has its own conversations and project facts.
@@ -156,10 +156,30 @@ Personal facts apply across projects. This launcher uses its own SQLite database
 - `Edit memory #1: My preferred ink is blue` and `Forget #1` use the number shown in Memory.
 - Use Teach OVI, Edit or Forget in Memory to manage the same records.
 
-Only explicit requests save facts. The local model receives relevant facts as context.
-Editing or forgetting a fact excludes older chat messages from future model context in that scope.
-It does not erase the visible conversation transcript. Data is local and unencrypted.
-Do not enter credentials. Detection of sensitive input is best effort.
+Try “I prefer concise replies” or “मला चहा आवडतो”. OVI checks for clear first-person
+statements in English and Marathi. Recognition is rule-based and covers selected phrases.
+Review the exact text and scope, edit before saving, skip, or pause suggestions. With
+a project selected, start with “For this project, I prefer…” to limit the suggestion.
+Skipping leaves the conversation intact. The same wording in recent messages can suppress
+repeat offers. Pausing suggestions still allows explicit saves and recall. Use guest mode
+for temporary chats without access to your saved facts.
+
+Memory supports type, scope and source filters, pinning, expiry in local time, editing,
+deletion previews and plain JSON export of up to 500 matching facts. Type a category in
+the search field to filter by type. Pinning boosts relevant matches. Expiration excludes
+a record from retrieval and leaves it available for review. Rebuild search regenerates
+local embeddings from the saved facts. If embeddings are offline, memory numbers and
+keywords still work for lookup. Open Memory context under a reply to see which records
+were supplied and why. An ambiguous correction may require editing the specific entry.
+
+Editing or forgetting excludes linked turns from future model context. Legacy turns without
+dependency records use a conservative cutoff. Delete chat removes a transcript separately.
+Neither action erases independent exports or backups. Restoring an old backup can restore
+forgotten information. The local database and exports are unencrypted. Keep them private.
+Avoid credentials. Sensitive-input detection is best effort.
+
+Use `venv/Scripts/python.exe -B scripts/verify_learning.py` for two isolated desktop launches
+with synthetic preferences, deterministic local sampling, restart, correction and deletion.
 
 ## Step 3 — Normal desktop startup
 

@@ -43,6 +43,10 @@ module.exports = async function verify(contents, run, stage) {
   if (!await run("!!window.electron && !!document.querySelector('[aria-label=\"Conversation history\"]')")) {
     throw Error('Local Electron history controls missing');
   }
+  if (stage === 'learn' || stage === 'learn-return') {
+    await require('./learning-probe')(contents, run, stage, send, waitFor);
+    return;
+  }
   if (stage === 'accessibility') {
     await require('./accessibility-probe')(contents, run, waitFor);
     return;

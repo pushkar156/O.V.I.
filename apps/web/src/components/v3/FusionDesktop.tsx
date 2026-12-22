@@ -19,7 +19,7 @@ type Page = typeof tabs[number][0];
 
 type Props = {
   refresh: () => Promise<void>;
-  dismissOffer: (id: number) => void;
+  dismissOffer: (id: number, message: string) => void;
   deleteChat: (id: string) => void;
   children: ReactNode;
   electron: boolean;
@@ -102,7 +102,7 @@ function Chat({ data, draft, edit, settings }: {
             </details>}
             {!guest && m.details?.suggestion && m === messages.at(-1) &&
               <Suggestion offer={m.details.suggestion} refresh={data.refresh}
-                dismiss={() => data.dismissOffer(m.id)}/>}
+                dismiss={message => data.dismissOffer(m.id, message)}/>}
             {(!busy || m !== messages.at(-1)) &&
               <button className="mf-copy" onClick={() => copy(m.text)}>Copy</button>}
           </article>)}
