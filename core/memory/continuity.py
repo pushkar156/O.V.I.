@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select, text
 
-from core.memory import database, explicit
+from core.memory import database, explicit, summary
 from core.memory.schema import Conversation, FactDetails, Message, RecallPolicy, TurnUse
 
 router = APIRouter(prefix="/api/continuity")
@@ -142,9 +142,15 @@ async def search(request: Search):
     return hits
 
 
+@router.get("/summary")
+async def evidence():
+    require_owner()
+    return (await summary.records())[:60]
+
+
 async def answer(question):
     match = re.fullmatch(r"(?:search (?:my )?chats|/search)[: ]+(.{1,160})", question.strip(), re.I)
     if match:
         hits = await search(Search(query=match[1]))
         return "\n\n".join(h["source"] + "\n\n" + h["excerpt"] for h in hits) or "No matching allowed history."
-    return None
+    return await summary.summary_request(question)

@@ -4,12 +4,14 @@ import { apiOrigin } from "@/lib/ovi-client";
 
 type Chat = {id:string; title:string; allowed:boolean; expires:string|null};
 type Policy = {project:string; chats:Chat[]};
+type Evidence = {source:string; kind:string; value:string; chat:string};
 const api = apiOrigin + "/api/continuity";
 
 export function Continuity({current}: {current?:string}) {
   const [data, set] = useState<Policy>();
   const [error, report] = useState("");
   const [busy, lock] = useState(false);
+  const [items, show] = useState<Evidence[]>();
   useEffect(() => {
     let active = true;
     axios.get(api).then(r => { if (active) set(r.data); }).catch(() => report("History access unavailable."));
@@ -18,6 +20,7 @@ export function Continuity({current}: {current?:string}) {
   async function change(chat:Chat, allowed:boolean, days?:number) {
     if (days && !window.confirm("Delete this transcript after " + days + " days? Saved facts and backups stay separate.")) return;
     lock(true);
+    show(undefined);
     report("");
     try {
       await axios.post(api + "/access/" + chat.id, {allowed, days});
@@ -46,5 +49,20 @@ export function Continuity({current}: {current?:string}) {
         </select>
       </div>)}
     </details>}
+    <div className="mf-row">
+      <button disabled={busy} onClick={async () => {
+        if (items) { show(undefined); return; }
+        lock(true);
+        try { show((await axios.get(api + "/summary")).data); }
+        catch { report("Could not read the allowed history."); }
+        finally { lock(false); }
+      }}>{items ? "Close summary" : "Review summary"}</button>
+    </div>
+    {items && <div>
+      <small>Derived from your allowed messages. Use “Correction: Decision: …” in the source chat to replace its latest decision.</small>
+      {!items.length && <p>No decisions, questions or tasks found.</p>}
+      {items.map((r,i) => <p key={i}><strong>{r.kind}</strong> · {r.value}<br/>
+        <small>{r.source} · {data?.chats.find(c => c.id === r.chat)?.title}</small></p>)}
+    </div>}
   </section>;
 }

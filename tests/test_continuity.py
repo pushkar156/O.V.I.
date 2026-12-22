@@ -51,3 +51,19 @@ def test_scope_retention_and_revocation(client, monkeypatch):
     monkeypatch.setenv("OVI_GUEST", "1")
     assert client.get("/api/continuity").status_code == 403
     assert "error" in send(client, query)[0]
+
+
+def test_summary_sources_correction_and_dates(client):
+    cid = send(client, "We decided on lilac. Open question: Which shade? Next step: Compare samples.")[-1]["conversation_id"]
+    assert not client.get("/api/continuity/summary").json()
+    allow(client, cid)
+    text = send(client, "Chat summary today")[0]["delta"]
+    assert all(s in text for s in ["lilac", "Which shade?", "Compare samples", cid[:8], "turn "])
+    assert "Synthetic response" not in text
+    send(client, "Correction: Decision: amber", cid)
+    text = send(client, "Summarize our chats")[0]["delta"]
+    assert "amber" in text and "lilac" not in text
+    assert "Which date" in send(client, "/summary 03/04")[0]["delta"]
+    assert "No matching" in send(client, "/summary yesterday")[0]["delta"]
+    assert client.delete("/api/chat/history/" + cid).is_success
+    assert not client.get("/api/continuity/summary").json()
