@@ -93,6 +93,10 @@ function Chat({ data, draft, edit, settings }: {
           m.role === "assistant" && <article key={m.id} data-assistant-message="">
             <strong className="mf-brand"><Mark/>OVI</strong>
             <Markdown text={m.text}/>
+            {!!m.details?.used?.length && <details className="mf-learn">
+              <summary>Memory context · {m.details.used.length}</summary>
+              {m.details.used.map(row => <p key={row.id}>#{row.id} · {row.scope} · {row.reason}</p>)}
+            </details>}
             {!guest && m.details?.suggestion && m === messages.at(-1) &&
               <Suggestion offer={m.details.suggestion} refresh={data.refresh}
                 dismiss={() => data.dismissOffer(m.id)}/>}

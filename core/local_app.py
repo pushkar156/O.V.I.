@@ -71,17 +71,17 @@ async def generate(turn):
             return
         reply = identity_reply(turn.message)
         name_query = re.search(r"\bmy (?:preferred )?name\b|\bcall me\b|\bwho am i\b|माझं नाव|माझे नाव|मला काय म्हण", turn.message, re.I)
-        since, facts = await explicit.context(turn.message, skip_lookup=bool(reply or name_query))
+        since, matches, degraded = await explicit.context(turn.message, skip_lookup=bool(reply or name_query))
         active = await profile.current()
         revision = active.pop("revision")
         prefs = profile.Preferences(**active)
-        if facts is None:
-            yield event(warning="Saved facts unavailable. Using local profile and recent chat.")
-            facts = []
+        if degraded:
+            yield event(warning="Semantic search unavailable. Using memory numbers and keywords.")
         if prefs.name and reply and reply.startswith("Hello"):
             reply = None
         if revision:
-            facts = [fact for fact in facts if not explicit.name_fact(fact)]
+            matches = [match for match in matches if not explicit.name_fact(match["text"])]
+        facts = [match["text"] for match in matches]
         history = await memory_manager.get_history(cid, source=explicit.source(), since=since)
         if await explicit.current_boundary() != since:
             yield event(error="Profile or memory changed. Retry this message.")
@@ -126,7 +126,8 @@ async def generate(turn):
         offer = await learning.suggest(turn.message, user_id)
     except Exception:
         offer = None  # A suggestion failure must never undo a saved conversation.
-    yield event(done=True, conversation_id=cid, suggestion=offer)
+    used = [dict(id=m["id"], scope=m["scope"], reason=m["reason"]) for m in matches]
+    yield event(done=True, conversation_id=cid, suggestion=offer, used=used)
 
 
 def create_app():

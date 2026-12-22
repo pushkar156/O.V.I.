@@ -72,3 +72,35 @@ def test_consent_skip_edit_pause_and_guest(client, monkeypatch):
     assert not client.get("/api/memory").json()["items"]
     assert client.delete("/api/memory/1").status_code == 403
     assert client.post("/api/learning", json={"paused": False}).status_code == 403
+
+
+def test_rank_with_distractors_and_no_embeddings(client, monkeypatch):
+    monkeypatch.setenv("OVI_PROJECT", "demo")
+    def save(text):
+        return client.post("/api/memory", json=dict(text=text, scope="project")).json()["id"]
+
+    target = save("My preferred notebook color is violet")
+    for i in range(35):
+        save(f"Item {i} in archive")
+    monkeypatch.setenv("OVI_PROJECT", "demo-copy")
+    other = save("My notebook color is orange")
+
+    async def offline(_):
+        raise ConnectionError()
+
+    monkeypatch.setattr(explicit.ollama_client, "get_embeddings", offline)
+    assert turn(client, "Which notebook?")[-1]["used"][0]["id"] == other
+    monkeypatch.setenv("OVI_PROJECT", "demo")
+    for question in ["Which shade for my journal?", "माझ्या वहीचा रंग कोणता आहे?", f"Memory #{target}"]:
+        events = turn(client, question)
+        assert "warning" in events[0]
+        hit, = events[-1]["used"]
+        assert hit["id"] == target and hit["reason"] and "text" not in hit
+    assert not turn(client, f"Memory #{other}")[-1]["used"]
+
+
+def test_recall_budget_and_freshness(client):
+    for i in range(6):
+        client.post("/api/memory", json={"text": "archive " + str(i) + "x" * 400})
+    used = turn(client, "archive")[-1]["used"]
+    assert [hit["id"] for hit in used] == [6, 5]

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, func
 
 from core.llm.ollama_client import ollama_client
-from core.memory import database
+from core.memory import database, retrieval
 from core.memory.schema import ContextBoundary, SavedFact, WithheldFact, FactDetails
 
 router = APIRouter(prefix="/api/memory")
@@ -83,7 +83,7 @@ async def embed(text):
     try:
         async with asyncio.timeout(40):
             vector = await ollama_client.get_embeddings(text)
-    except TimeoutError:
+    except (TimeoutError, ConnectionError, OSError):
         vector = None
     if not vector:
         raise HTTPException(503, "Memory unavailable. Check the local nomic-embed-text model.")
@@ -193,18 +193,17 @@ async def context(query, *, skip_lookup=False):
     async with database.AsyncSessionLocal() as db:
         since = await boundary(db)
         if skip_lookup or os.getenv("OVI_GUEST") == "1":
-            return since, []
-        rows = (await db.scalars(select(SavedFact).where(
+            return since, [], False
+        rows = (await db.execute(select(SavedFact, FactDetails).join(FactDetails).where(
             SavedFact.scope.in_(scopes()), ~SavedFact.id.in_(select(WithheldFact.fact_id))))).all()
     if not rows:
-        return since, []
+        return since, [], False
     try:
         async with asyncio.timeout(8):
             vector = await embed(query)
     except (HTTPException, TimeoutError):
-        return since, None
-    ranked = sorted(((cosine(vector, row.vector), row.text) for row in rows), reverse=True)
-    return since, [text for score, text in ranked[:4] if score >= 0.55]
+        vector = None
+    return since, retrieval.rank(query, rows, vector, cosine), vector is None
 
 
 async def command(message):
