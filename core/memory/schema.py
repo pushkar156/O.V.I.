@@ -55,6 +55,19 @@ class SavedFact(Base):
     updated = Column(DateTime, nullable=False)
 
 
+class FactDetails(Base):
+    """Additive metadata for both legacy and new approved memories."""
+    __tablename__ = "fact_details"
+    fact_id = Column(Integer, ForeignKey("saved_facts.id"), primary_key=True)
+    kind = Column(String, nullable=False)
+    reference = Column(String, nullable=False)
+    created = Column(DateTime, nullable=False)
+    confirmed = Column(DateTime, nullable=False)
+    expires = Column(DateTime)
+    pinned = Column(Integer, default=0, nullable=False)
+    corrections = Column(JSON, default=list, nullable=False)
+
+
 class WithheldFact(Base):
     """Keep original records editable without feeding superseded names to the model."""
     __tablename__ = "withheld_profile_facts"

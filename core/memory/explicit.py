@@ -12,7 +12,7 @@ from sqlalchemy import select, func
 
 from core.llm.ollama_client import ollama_client
 from core.memory import database
-from core.memory.schema import ContextBoundary, SavedFact, WithheldFact
+from core.memory.schema import ContextBoundary, SavedFact, WithheldFact, FactDetails
 
 router = APIRouter(prefix="/api/memory")
 SECRET = re.compile(
@@ -24,6 +24,34 @@ SECRET = re.compile(
 class Entry(BaseModel):
     text: str
     scope: Literal["personal", "project"] = "personal"
+    kind: Literal["fact", "preference", "goal", "person", "decision"] | None = None
+
+
+def classify(text, scope):
+    if re.search(r"\b(my goal|i aim|i plan to|i want to learn)\b|ध्येय|उद्दिष्ट", text, re.I):
+        return "goal"
+    if re.search(r"\b(my (friend|brother|sister|manager|colleague|partner))\b|मित्र|मैत्रीण", text, re.I):
+        return "person"
+    if re.search(r"\b(prefer|preferred|like|favorite|favourite|always use)\b|आवड|पसंत", text, re.I):
+        return "preference"
+    if scope.startswith("project:") and re.search(r"\b(use|decided|chose|adopted)\b|ठरवल", text, re.I):
+        return "decision"
+    return "fact"
+
+
+def stamp(dt):
+    return dt.replace(tzinfo=timezone.utc).isoformat() if dt else None
+
+
+async def backfill():
+    # The only known timestamp for pre-migration entries is their last approval.
+    from sqlalchemy import text
+    async with database.AsyncSessionLocal.begin() as db:
+        await db.execute(text("BEGIN IMMEDIATE"))
+        rows = await db.scalars(select(SavedFact).where(~SavedFact.id.in_(select(FactDetails.fact_id))))
+        for row in rows:
+            db.add(FactDetails(fact_id=row.id, kind=classify(row.text, row.scope),
+                               reference=f"legacy:{row.id}", created=row.updated, confirmed=row.updated))
 
 
 def name_fact(text):
@@ -42,9 +70,11 @@ def scopes():
     return ["personal", source()] if project() else ["personal"]
 
 
-def public(row):
+def public(row, meta):
     return dict(id=row.id, text=row.text, scope=row.scope, source=row.source,
-                updated=row.updated.replace(tzinfo=timezone.utc).isoformat())
+                updated=stamp(row.updated), kind=meta.kind, reference=meta.reference,
+                created=stamp(meta.created), confirmed=stamp(meta.confirmed), expires=stamp(meta.expires),
+                pinned=bool(meta.pinned), corrections=meta.corrections)
 
 
 async def embed(text):
@@ -61,12 +91,12 @@ async def embed(text):
 @router.get("")
 async def listing():
     async with database.AsyncSessionLocal() as db:
-        rows = await db.scalars(select(SavedFact).where(
+        rows = await db.execute(select(SavedFact, FactDetails).join(FactDetails).where(
             SavedFact.scope.in_(scopes())).order_by(SavedFact.updated.desc()))
-        return {"project": project(), "items": [public(row) for row in rows]}
+        return {"project": project(), "items": [public(row, meta) for row, meta in rows]}
 
 
-async def write(entry, origin, *, fact_id=None):
+async def write(entry, origin, *, fact_id=None, reference=None):
     if os.getenv("OVI_GUEST") == "1":
         raise HTTPException(403, "Guest sessions cannot save memories.")
     text = entry.text.strip()
@@ -88,7 +118,18 @@ async def write(entry, origin, *, fact_id=None):
         row.text, row.vector, row.source = text, vector, origin
         row.updated = datetime.now(timezone.utc).replace(tzinfo=None)
         await db.flush()
-        return public(row)
+        meta = await db.get(FactDetails, row.id)
+        if not meta:
+            meta = FactDetails(fact_id=row.id, created=row.updated)
+            db.add(meta)
+        else:
+            # Retain correction timestamps, never copies of superseded values.
+            meta.corrections = (meta.corrections + [stamp(row.updated)])[-20:]
+        meta.confirmed = row.updated
+        meta.reference = reference or f"{origin}:{row.id}"
+        meta.kind = entry.kind or classify(text, row.scope)
+        await db.flush()
+        return public(row, meta)
 
 
 async def find(db, fact_id):
@@ -120,6 +161,7 @@ async def forget(fact_id: int):
         if withheld:
             await db.delete(withheld)
         await invalidate(db, row.scope)
+        await db.delete(await db.get(FactDetails, row.id))
         await db.delete(row)
     return {"deleted": fact_id}
 

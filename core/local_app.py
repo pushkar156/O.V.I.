@@ -31,6 +31,7 @@ class Turn(BaseModel):
 async def lifespan(app):
     await init_db()
     try:
+        await explicit.backfill()
         yield
     finally:
         await close_db()
@@ -129,7 +130,7 @@ def create_app():
         raise RuntimeError("Local desktop requires a loopback Ollama server")
     app = FastAPI(lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:" + str(int(os.getenv("OVI_WEB_PORT", "3000")))],
-                       allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+                       allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type"])
 
     app.include_router(explicit.router)
     app.include_router(profile.router)
