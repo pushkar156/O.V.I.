@@ -104,3 +104,37 @@ def test_recall_budget_and_freshness(client):
         client.post("/api/memory", json={"text": "archive " + str(i) + "x" * 400})
     used = turn(client, "archive")[-1]["used"]
     assert [hit["id"] for hit in used] == [6, 5]
+
+
+def test_correct_forget_and_transcript_are_separate(client, monkeypatch):
+    seen = []
+
+    async def stream(messages):
+        seen.append(str(messages))
+        yield "OK"
+
+    monkeypatch.setattr(explicit.ollama_client, "stream_chat", stream)
+    cid = turn(client, "Discuss the telescope")[-1]["conversation_id"]
+    offer = turn(client, "My preferred notebook color is violet", cid)[-1]["suggestion"]
+    row = client.post("/api/learning/approve", json=offer).json()
+    assert client.post("/api/learning/approve", json=offer).json()["id"] == row["id"]
+    path = "/api/memory/" + str(row["id"])
+    change = dict(text="My preferred notebook color is amber", expected=row["updated"])
+    assert client.post("/api/memory", json=change).status_code == 409
+    assert client.patch(path, json=change).is_success
+    assert client.patch(path, json=change).status_code == 409
+    turn(client, "Notebook color?", cid)
+    assert "amber" in seen[-1] and "violet" not in seen[-1] and "telescope" in seen[-1]
+    turn(client, "For this reply only use teal", cid)
+    turn(client, "Notebook color?", cid)
+    assert "teal" not in seen[-1]
+    assert "error" in turn(client, "Forget that", cid)[0]
+    assert client.delete(path).is_success
+    turn(client, "Notebook color?", cid)
+    assert all(c not in seen[-1] for c in ("violet", "amber", "teal"))
+    assert "telescope" in seen[-1]
+    assert "violet" in client.get("/api/chat/history/" + cid).text
+    assert client.post("/api/memory", json=dict(text="Test fact")).is_success
+    assert client.delete("/api/chat/history/" + cid).is_success
+    assert not client.get("/api/chat/history/" + cid).json()
+    assert client.get("/api/memory").json()["items"]

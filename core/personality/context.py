@@ -50,6 +50,7 @@ def messages_for(*, profile: Preferences, model: str, history, facts, question: 
         f"{language} Tone: {profile.tone}. Length: {profile.length}. "
         f"Technical depth: {profile.level}. Address the user naturally, without repeating their name. "
         "Honor the current message's explicit wording, language, nickname or format for this reply. "
+        "A temporary request overrides saved preferences for this reply only. "
         "Temporary requests in history do not change the confirmed profile. "
         "Never translate or transliterate the person's name."
     )

@@ -265,7 +265,7 @@ export function OVIDesktopShell() {
             ? "Local backend disconnected. Restart the local desktop."
             : error instanceof Error ? error.message : "Local chat failed.";
           if (offline && !controller.signal.aborted) setBackendOnline(false);
-          display(answer ? answer + "\n\n" + reason : reason);
+          display(answer && !/memory changed/i.test(reason) ? answer + "\n\n" + reason : reason);
         } finally {
           if (active.current === controller) {
             active.current = null;
@@ -449,6 +449,14 @@ export function OVIDesktopShell() {
         sessions={sessions} current={conversationId} loading={loading} messages={messages}
         busy={streamingId !== null} send={run} stop={() => active.current?.abort()}
         load={loadHistory} reset={newChat} refresh={refreshMemories}
+        deleteChat={async id => {
+          if (active.current || !window.confirm("Delete this transcript? Saved facts and existing backups will remain.")) return;
+          try {
+            await axios.delete(apiOrigin + "/api/chat/history/" + encodeURIComponent(id));
+            setSessions(rows => rows.filter(row => row.id !== id));
+            newChat();
+          } catch { toast("Transcript could not be deleted."); }
+        }}
         dismissOffer={id => setMessages(rows => rows.map(row =>
           row.id === id && row.role === "assistant" ?
             { ...row, details: { ...row.details, suggestion: undefined } } : row))}

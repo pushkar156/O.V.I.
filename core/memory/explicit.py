@@ -8,10 +8,10 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select, func
+from sqlalchemy import select, func, text as sql
 
 from core.llm.ollama_client import ollama_client
-from core.memory import database, retrieval
+from core.memory import database, retrieval, revisions
 from core.memory.schema import ContextBoundary, SavedFact, WithheldFact, FactDetails
 
 router = APIRouter(prefix="/api/memory")
@@ -27,6 +27,7 @@ class Entry(BaseModel):
     text: str
     scope: Literal["personal", "project"] = "personal"
     kind: Literal["fact", "preference", "goal", "person", "decision"] | None = None
+    expected: str | None = None
 
 
 def classify(text, scope):
@@ -110,11 +111,33 @@ async def write(entry, origin, *, fact_id=None, reference=None):
         raise HTTPException(422, "Start local chat with --project NAME to save a project fact.")
     vector = await embed(text)
     async with database.AsyncSessionLocal.begin() as db:
+        await db.execute(sql("BEGIN IMMEDIATE"))
+        scope = "personal" if entry.scope == "personal" else source()
+        if fact_id is not None:
+            row = await find(db, fact_id)
+            scope = row.scope
+            if entry.expected and entry.expected != stamp(row.updated):
+                raise HTTPException(409, "Memory changed. Reopen it before editing.")
+        if origin == "Suggestion":
+            from core.memory.learning import paused
+            from core.memory.schema import Message
+            if await paused(db) or not await db.get(Message, reference):
+                raise HTTPException(409, "Suggestion expired or paused.")
+        topic = revisions.topic(text)
+        for other in await db.scalars(select(SavedFact).where(SavedFact.scope == scope)):
+            if other.id == fact_id:
+                continue
+            if revisions.normalize(other.text) == revisions.normalize(text):
+                if fact_id is not None:
+                    raise HTTPException(409, f"Already saved as #{other.id}.")
+                return public(other, await db.get(FactDetails, other.id))
+            if topic and topic == revisions.topic(other.text):
+                raise HTTPException(409, f"Possible conflict with #{other.id}. Review it in Memory and edit it to confirm.")
         if fact_id is None:
-            row = SavedFact(scope="personal" if entry.scope == "personal" else source())
+            row = SavedFact(scope=scope)
             db.add(row)
         else:
-            row = await find(db, fact_id)
+            await revisions.redact(db, row, await db.get(FactDetails, row.id))
             withheld = await db.get(WithheldFact, fact_id)
             if withheld:
                 await db.delete(withheld)
@@ -162,7 +185,9 @@ async def edit(fact_id: int, entry: Entry):
 @router.delete("/{fact_id}")
 async def forget(fact_id: int):
     async with database.AsyncSessionLocal.begin() as db:
+        await db.execute(sql("BEGIN IMMEDIATE"))
         row = await find(db, fact_id)
+        await revisions.redact(db, row, await db.get(FactDetails, row.id))
         withheld = await db.get(WithheldFact, fact_id)
         if withheld:
             await db.delete(withheld)

@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from core.memory import explicit, learning
+from core.memory import explicit, learning, revisions
 from core.memory.database import init_db, close_db
 from core.memory.short_term import memory_manager
 from core.config import settings
@@ -82,7 +82,9 @@ async def generate(turn):
         if revision:
             matches = [match for match in matches if not explicit.name_fact(match["text"])]
         facts = [match["text"] for match in matches]
-        history = await memory_manager.get_history(cid, source=explicit.source(), since=since)
+        dependencies = {m["id"] for m in matches}
+        history = await memory_manager.get_history(cid, source=explicit.source(), since=since,
+                                                   dependencies=dependencies)
         if await explicit.current_boundary() != since:
             yield event(error="Profile or memory changed. Retry this message.")
             return
@@ -102,6 +104,9 @@ async def generate(turn):
         else:
             async with asyncio.timeout(120), aclosing(ollama_client.stream_chat(messages)) as stream:
                 async for part in stream:
+                    if dependencies and await explicit.current_boundary() != since:
+                        yield event(error="Memory changed during generation. Retry this message.")
+                        return
                     chunks.append(part)
                     yield event(delta=part)
     except TimeoutError:
@@ -115,7 +120,8 @@ async def generate(turn):
         yield event(error="The local model returned no text. Please retry.")
         return
     try:
-        user_id = await memory_manager.save_turn(cid, turn.message, answer, source=explicit.source(), since=since)
+        user_id = await memory_manager.save_turn(cid, turn.message, answer, source=explicit.source(),
+                                                 since=since, facts=dependencies)
         if not user_id:
             yield event(error="Memory changed during generation. Retry this message.")
             return
@@ -153,6 +159,22 @@ def create_app():
     @app.get("/api/chat/history/{cid}")
     async def history(cid: str):
         return await memory_manager.get_history(cid, limit=None, source=explicit.source())
+
+    @app.delete("/api/chat/history/{cid}")
+    async def delete_transcript(cid: str):
+        from sqlalchemy import select, delete, text
+        from core.memory import database
+        from core.memory.schema import Conversation, Message, TurnUse
+        async with database.AsyncSessionLocal.begin() as db:
+            await db.execute(text("BEGIN IMMEDIATE"))
+            row = await db.get(Conversation, cid)
+            if not row or row.device_source != explicit.source():
+                raise HTTPException(404, "Conversation not found")
+            ids = select(Message.id).where(Message.conversation_id == cid)
+            await db.execute(delete(TurnUse).where(TurnUse.message_id.in_(ids)))
+            await db.delete(row)
+            await explicit.invalidate(db, explicit.source() if explicit.project() else "personal")
+        return {"deleted": True}
 
     @app.post("/api/chat/stream")
     async def chat(turn: Turn):

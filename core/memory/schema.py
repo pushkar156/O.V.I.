@@ -55,6 +55,14 @@ class SavedFact(Base):
     updated = Column(DateTime, nullable=False)
 
 
+class TurnUse(Base):
+    __tablename__ = "turn_memory_use"
+    message_id = Column(String, primary_key=True)
+    pair = Column(String, index=True, nullable=False)
+    facts = Column(JSON, nullable=False)
+    hidden = Column(Integer, default=0, nullable=False)
+
+
 class LearningPolicy(Base):
     __tablename__ = "learning_policy"
     id = Column(Integer, primary_key=True)

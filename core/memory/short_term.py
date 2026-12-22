@@ -39,14 +39,20 @@ class ShortTermMemory:
                 logger.error(f"Failed to add message to memory: {e}")
                 await session.rollback()
 
-    async def save_turn(self, conversation_id: str, question: str, answer: str, *, source, since):
+    async def save_turn(self, conversation_id: str, question: str, answer: str, *, source, since, facts=()):
         """Commit the pair together. A cancelled stream leaves no partial turn."""
         from datetime import datetime
         from core.memory.explicit import boundary
+        from core.memory.schema import TurnUse, FactDetails
+        from core.memory.revisions import temporary
+        from uuid import uuid4
         async with AsyncSessionLocal.begin() as session:
             # Serialize the final boundary check and write with memory edits in SQLite.
             await session.execute(sql("BEGIN IMMEDIATE"))
             if await boundary(session) != since:
+                return False
+            if facts and await session.scalar(select(FactDetails.fact_id).where(
+                    FactDetails.fact_id.in_(facts), FactDetails.expires <= datetime.utcnow())):
                 return False
             conversation = await session.get(Conversation, conversation_id)
             if conversation is None:
@@ -55,16 +61,16 @@ class ShortTermMemory:
             if conversation.device_source != source:
                 raise ValueError("Conversation outside active project")
             conversation.updated_at = datetime.utcnow()
+            user_id = str(uuid4())
             for role, text in (("user", question), ("assistant", answer)):
-                message = Message(conversation_id=conversation_id, role=role, content=text)
+                mid = user_id if role == "user" else str(uuid4())
+                message = Message(id=mid, conversation_id=conversation_id, role=role, content=text)
                 session.add(message)
-                if role == "user":
-                    user = message
-            await session.flush()
-            user_id = user.id
+                session.add(TurnUse(message_id=mid, pair=user_id, facts=sorted(facts),
+                                    hidden=int(temporary(question))))
         return user_id
 
-    async def get_history(self, conversation_id: str, limit: Optional[int] = 10, *, source=None, since=None) -> List[Dict[str, str]]:
+    async def get_history(self, conversation_id: str, limit: Optional[int] = 10, *, source=None, since=None, dependencies=None) -> List[Dict[str, str]]:
         """Retrieves the last N messages for a conversation as a list of dicts."""
         async with AsyncSessionLocal() as session:
             try:
@@ -77,13 +83,14 @@ class ShortTermMemory:
                 stmt = (
                     select(Message)
                     .where(Message.conversation_id == conversation_id)
-                    .order_by(Message.timestamp.desc(), literal_column("rowid").desc())
+                    .order_by(Message.timestamp.desc(), literal_column("messages.rowid").desc())
                     .limit(limit)
                 )
-                if since is not None:
-                    stmt = stmt.where(Message.timestamp > since)
-                result = await session.execute(stmt)
-                messages = result.scalars().all()
+                if dependencies is not None:
+                    from core.memory.revisions import independent_history
+                    messages = await independent_history(session, stmt.limit(40), since, dependencies, limit)
+                else:
+                    messages = (await session.execute(stmt)).scalars().all()
                 
                 # Return in chronological order
                 return [

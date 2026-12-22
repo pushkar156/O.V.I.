@@ -20,6 +20,7 @@ type Page = typeof tabs[number][0];
 type Props = {
   refresh: () => Promise<void>;
   dismissOffer: (id: number) => void;
+  deleteChat: (id: string) => void;
   children: ReactNode;
   electron: boolean;
   online: boolean;
@@ -77,6 +78,8 @@ function Chat({ data, draft, edit, settings }: {
   return <>
     <div className="mf-heading">
       <h1 className="truncate">{sessions.find(row => row.id === current)?.title || "New chat"}</h1>
+      {current && <button title="Delete transcript" disabled={busy || loading}
+        onClick={() => data.deleteChat(current)}>Delete chat</button>}
       <button title="Open settings" onClick={settings}><Icon n="sliders"/></button>
     </div>
     <div className="mf-thread" ref={feed} role="log" aria-label="Conversation" aria-busy={busy || loading}

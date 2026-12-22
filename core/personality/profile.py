@@ -69,6 +69,9 @@ async def save(update: Update):
                     if any(explicit.name_fact(text) for text in rows):
                         raise HTTPException(409, "A saved fact describes your name. Confirm that Profile takes precedence.")
                 await explicit.invalidate(db, "personal")
+                from core.memory.schema import TurnUse
+                from sqlalchemy import update as update_rows
+                await db.execute(update_rows(TurnUse).values(hidden=1))
                 if old.name:
                     former = re.compile(r"(?<!\w)" + re.escape(old.name) + r"(?!\w)", re.I)
                     for row in await db.scalars(select(SavedFact)):

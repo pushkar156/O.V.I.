@@ -68,6 +68,7 @@ async def test_edit_during_generation_invalidates_turn(local_store, monkeypatch)
         await explicit.add(explicit.Entry(text="initial"))
         events = [json.loads(item) async for item in local_app.generate(local_app.Turn(message="test"))]
         assert "changed" in events[-1]["error"]
+        assert not any(item.get("delta") == "last" for item in events)
         assert not await short_term.memory_manager.get_conversations()
 
 
