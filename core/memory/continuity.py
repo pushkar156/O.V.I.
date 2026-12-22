@@ -149,6 +149,11 @@ async def evidence():
 
 
 async def answer(question):
+    from core.memory import resume
+    request = resume.intent(question)
+    if request:
+        require_owner()
+        return await resume.respond(request)
     match = re.fullmatch(r"(?:search (?:my )?chats|/search)[: ]+(.{1,160})", question.strip(), re.I)
     if match:
         hits = await search(Search(query=match[1]))

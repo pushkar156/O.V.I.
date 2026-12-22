@@ -181,6 +181,41 @@ Avoid credentials. Sensitive-input detection is best effort.
 Use `venv/Scripts/python.exe -B scripts/verify_learning.py` for two isolated desktop launches
 with synthetic preferences, deterministic local sampling, restart, correction and deletion.
 
+### Resume a project in local chat
+
+Run `venv/Scripts/python.exe -B scripts/start_local.py --project atlas` to
+select a named project. Reopen with the same name and profile to resume it.
+The name selects a local history and grants no access to files or Git.
+Without a project the current scope is Personal.
+
+1. Write a message such as “We decided on violet. Next step: compare samples.”
+   OVI recognizes explicit statements including “Decision:”, “Open question:”,
+   “Postponed:”, “Blocker:” and “Completed:”. Use a separate sentence or line for each.
+2. Open Settings → Continuity → History access. Allow individual chats.
+   Every chat starts excluded from cross-chat recall. Revoke access there to
+   stop future lookup. The current thread still uses its own recent messages.
+   Use `--guest` for a separate temporary session without cross-chat recall.
+3. Try “Where did we stop?”, “What did we decide yesterday?” or “Continue from
+   there.” in a new chat. Dates use the local day the message was recorded.
+   Use YYYY-MM-DD to specify a date. “Search chats: violet” finds literal
+   matches in eligible user messages. “Chat summary” shows dated statements.
+   Answers cite the first eight characters of chat and turn IDs. These local
+   lookups do not generate new transcript entries or execute actions.
+4. To revise the latest decision in that chat write “Correction: Decision: amber”.
+   The derived summary updates from the original messages. Literal search still
+   shows historical wording until the chat is revoked or deleted. Existing
+   answers and exported copies are separate from future lookup.
+5. Settings → Project record stores a goal, status, milestones, blockers,
+   user-verified results and the next action. Resume access for this record
+   is separate from chat access. Toggle it and save to apply. Clearing the
+   record preserves chats. A completed goal requires a verified result.
+
+Retention is per transcript. The chosen period starts when you set it. Expired
+chats are removed on launch or the next chat access in that project. No background
+cleanup runs while closed. Separately saved facts, project records and backups remain.
+Use `venv/Scripts/python.exe -B scripts/verify_continuity.py` to test three
+isolated Electron launches with conflicting project choices and revocation.
+
 ## Step 3 — Normal desktop startup
 
 Run the following from the project root. Electron starts the backend and dashboard. Leave ports 3000 and 8000 free. Normal startup uses persistent data and can download and activate wake-word components. The separate OVI.bat launcher requests elevation, stops processes on those ports and synchronizes dependencies.

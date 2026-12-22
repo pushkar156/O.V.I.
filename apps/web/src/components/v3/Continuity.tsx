@@ -7,7 +7,7 @@ type Policy = {project:string; chats:Chat[]};
 type Evidence = {source:string; kind:string; value:string; chat:string};
 const api = apiOrigin + "/api/continuity";
 
-export function Continuity({current}: {current?:string}) {
+export function Continuity({current, clear}: {current?:string; clear:()=>void}) {
   const [data, set] = useState<Policy>();
   const [error, report] = useState("");
   const [busy, lock] = useState(false);
@@ -24,6 +24,7 @@ export function Continuity({current}: {current?:string}) {
     report("");
     try {
       await axios.post(api + "/access/" + chat.id, {allowed, days});
+      clear();
       set((await axios.get(api)).data);
     } catch { report("Check your history settings and reopen Settings."); }
     finally { lock(false); }
@@ -31,7 +32,8 @@ export function Continuity({current}: {current?:string}) {
   return <section className="mf-learn">
     <h3>Continuity · {data?.project || "Personal"}</h3>
     <p>Choose chats for cross-chat recall. Recent messages still work inside their own chat. Use --guest at launch for temporary private chats.</p>
-    <p>Try “Search chats: launch”. Expired transcripts are deleted on the next local access to this project.</p>
+    <p>Try “Where did we stop?” or “What did we decide yesterday?” Use “Search chats: launch” for exact wording. Recall answers stay out of transcripts.</p>
+    <p>Expired transcripts are deleted on the next local access to this project.</p>
     {error && <p role="alert">{error}</p>}
     {data && <details>
       <summary>History access · {data.chats.filter(c => c.allowed).length} allowed</summary>

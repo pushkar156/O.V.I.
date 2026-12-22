@@ -448,6 +448,7 @@ export function OVIDesktopShell() {
         sessions={sessions} current={conversationId} loading={loading} messages={messages}
         busy={streamingId !== null} send={run} stop={() => active.current?.abort()}
         load={loadHistory} reset={newChat} refresh={refreshMemories}
+        clearRecall={() => setMessages(rows => rows.filter(row => row.role !== "assistant" || !row.details?.transient))}
         deleteChat={async id => {
           if (active.current || !window.confirm("Delete this transcript? Saved facts and existing backups will remain.")) return;
           try {

@@ -94,3 +94,52 @@ def test_project_record_revisions_and_isolation(client, monkeypatch):
     assert update(5).status_code == 409
     monkeypatch.setenv("OVI_GUEST", "1")
     assert client.get(endpoint).status_code == 403
+
+
+def test_resume_across_projects_after_restart(local_store, monkeypatch):
+    from datetime import date, datetime, time, timedelta, timezone
+
+    async def fake(messages):
+        yield "Assistant guesses never count as a decision."
+
+    monkeypatch.setattr(explicit.ollama_client, "stream_chat", fake)
+    yesterday = datetime.combine(date.today() - timedelta(days=1), time(12)).astimezone(timezone.utc)
+    with TestClient(local_store) as api:
+        for name, choice, task in [("one", "chalk", "delivery"), ("one-b", "ink", "shipping")]:
+            monkeypatch.setenv("OVI_PROJECT", name)
+            cid = send(api, f"We decided on {choice}. We postponed {task}.")[-1]["conversation_id"]
+            allow(api, cid)
+            if name == "one":
+                first = cid
+    with sqlite3.connect(database.engine.url.database) as db:
+        db.execute("UPDATE messages SET timestamp=?", (yesterday.replace(tzinfo=None).isoformat(" "),))
+    monkeypatch.setenv("OVI_PROJECT", "one")
+
+    async def forbidden(messages):
+        raise AssertionError("Resume called the model")
+        yield
+
+    monkeypatch.setattr(explicit.ollama_client, "stream_chat", forbidden)
+    with TestClient(local_store) as api:
+        for question in ["What did we decide yesterday?", "काल आपण काय ठरवलं?", "Where did we stop?", "Continue from there."]:
+            reply, done = send(api, question)
+            assert done["transient"] and first[:8] in reply["delta"]
+            assert "chalk" in reply["delta"] and "ink" not in reply["delta"] and "shipping" not in reply["delta"]
+        assert "Postponed · delivery" in reply["delta"] and "No action taken" in reply["delta"]
+        assert "Which date" in send(api, "What did we decide last Friday?")[0]["delta"]
+        allow(api, first, False)
+        assert "No evidence" in send(api, "Continue from there.")[0]["delta"]
+        assert "No decision" in send(api, "What did we decide yesterday?")[0]["delta"]
+        assert len(api.get("/api/chat/history/" + first).json()) == 2
+
+
+def test_project_plan_resume_is_independent_and_opt_in(client):
+    record = dict(goal="Select paper", status="postponed", next_action="Compare weights")
+    for i, enabled in enumerate([False, True, False]):
+        response = client.post("/api/project-state", json=dict(project="", revision=i, plan=dict(**record, recall=enabled)))
+        assert response.is_success
+        reply = send(client, "Continue from there.")[0]["delta"]
+        assert ("Compare weights" in reply) == enabled
+        if enabled:
+            assert "revision 2" in reply and "No action taken" in reply
+    assert not client.get("/api/chat/sessions").json()

@@ -24,7 +24,7 @@ module.exports = async function verify(contents, run, stage) {
     await contents.insertText(message);
     await waitFor(() => run(`document.querySelector('textarea')?.value === ${JSON.stringify(message)} && !!document.querySelector('button[aria-label="Send"]:enabled')`),
       'Synthetic input did not reach the composer');
-    if (stage.startsWith('profile')) {
+    if (stage.startsWith('profile') || stage.startsWith('continuity')) {
       await run("document.querySelector('button[aria-label=Send]').click()");
     } else {
       for (const type of ['keyDown', 'keyUp']) contents.sendInputEvent({ type, keyCode: 'Enter' });
@@ -42,6 +42,10 @@ module.exports = async function verify(contents, run, stage) {
 
   if (!await run("!!window.electron && !!document.querySelector('[aria-label=\"Conversation history\"]')")) {
     throw Error('Local Electron history controls missing');
+  }
+  if (stage.startsWith('continuity')) {
+    await require('./continuity-probe')(run, stage, send, waitFor);
+    return;
   }
   if (stage === 'learn' || stage === 'learn-return') {
     await require('./learning-probe')(contents, run, stage, send, waitFor);

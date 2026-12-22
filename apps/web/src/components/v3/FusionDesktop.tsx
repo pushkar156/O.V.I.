@@ -21,6 +21,7 @@ type Page = typeof tabs[number][0];
 
 type Props = {
   refresh: () => Promise<void>;
+  clearRecall: () => void;
   dismissOffer: (id: number, message: string) => void;
   deleteChat: (id: string) => void;
   children: ReactNode;
@@ -212,8 +213,8 @@ export function FusionDesktop(props: Props) {
           page === "Settings" ? <>
             <div className="mf-heading"><h1>Settings</h1></div>
             <div className="mf-settings">
-              {!guest && <Continuity current={current}/>}
-              {!guest && <ProjectState/>}
+              {!guest && <Continuity current={current} clear={props.clearRecall}/>}
+              {!guest && <ProjectState clearRecall={props.clearRecall}/>}
               {!guest && <ProfileEditor/>}
               <h3>{guest ? "Temporary guest session" : "Separate profiles"}</h3>
               <p>Close OVI and launch with <code>--guest</code> for a disposable chat or <code>--profile ID</code> for a separate local history.

@@ -8,7 +8,7 @@ type Key = keyof typeof labels;
 type Plan = Record<Key,string> & {status:string; recall:boolean};
 type Snapshot = {project:string; revision:number; updated:string|null; plan:Plan};
 
-export function ProjectState() {
+export function ProjectState({clearRecall}: {clearRecall:()=>void}) {
   const [snapshot, set] = useState<Snapshot>();
   const [message, report] = useState("");
   const [busy, lock] = useState(false);
@@ -25,6 +25,7 @@ export function ProjectState() {
     try {
       const response = await axios.post(api + (clear ? "/clear" : ""), clear ? {project, revision} : {project,revision,plan});
       set(response.data);
+      clearRecall();
       report(clear ? "Record cleared." : "Project saved.");
     } catch (error) {
       const detail = axios.isAxiosError(error) && error.response?.data?.detail;
