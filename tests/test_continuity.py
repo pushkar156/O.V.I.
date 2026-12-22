@@ -67,3 +67,30 @@ def test_summary_sources_correction_and_dates(client):
     assert "No matching" in send(client, "/summary yesterday")[0]["delta"]
     assert client.delete("/api/chat/history/" + cid).is_success
     assert not client.get("/api/continuity/summary").json()
+
+
+def test_project_record_revisions_and_isolation(client, monkeypatch):
+    endpoint = "/api/project-state"
+    monkeypatch.setenv("OVI_PROJECT", "atlas")
+    def update(revision, **changes):
+        return client.post(endpoint, json=dict(revision=revision, project="atlas",
+                                                plan={"goal": "Compare samples", **changes}))
+
+    assert not client.get(endpoint).json()["plan"]["recall"]
+    assert update(0, status="completed").status_code == 422
+    assert update(0, blockers="password is synthetic").status_code == 422
+    assert update(0, grant=True).status_code == 422
+    for revision, state in enumerate(["planned", "started", "failed", "postponed", "completed"]):
+        saved = update(revision, status=state, verified="Compared ink", next_action="Check stock",
+                       milestones="A", blockers="Waiting for stock", recall=True)
+        assert saved.is_success and saved.json() == client.get(endpoint).json()
+        assert update(revision).status_code == 409
+    monkeypatch.setenv("OVI_PROJECT", "atlas-v2")
+    assert not client.get(endpoint).json()["plan"]["goal"]
+    assert update(0).status_code == 409
+    monkeypatch.setenv("OVI_PROJECT", "atlas")
+    cleared = client.post(endpoint + "/clear", json=dict(revision=5, project="atlas")).json()
+    assert not cleared["plan"]["recall"] and not cleared["plan"]["goal"]
+    assert update(5).status_code == 409
+    monkeypatch.setenv("OVI_GUEST", "1")
+    assert client.get(endpoint).status_code == 403

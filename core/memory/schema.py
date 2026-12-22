@@ -55,6 +55,14 @@ class SavedFact(Base):
     updated = Column(DateTime, nullable=False)
 
 
+class ProjectState(Base):
+    __tablename__ = "project_state"
+    scope = Column(String, primary_key=True)
+    details = Column(JSON, nullable=False)
+    revision = Column(Integer, nullable=False)
+    updated = Column(DateTime, nullable=False)
+
+
 class RecallPolicy(Base):
     __tablename__ = "recall_policy"
     conversation_id = Column(String, primary_key=True)

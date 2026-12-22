@@ -6,6 +6,7 @@ import { Icon } from "./Icons";
 import { Markdown } from "./Markdown";
 import { ProfileEditor } from "./Profile";
 import { Continuity } from "./Continuity";
+import { ProjectState } from "./ProjectState";
 import { Suggestion } from "./Suggestion";
 import type { ChatMessage } from "./types";
 import { Preview, PreviewSidebar, Ribbon } from "./FusionPreviews";
@@ -212,6 +213,7 @@ export function FusionDesktop(props: Props) {
             <div className="mf-heading"><h1>Settings</h1></div>
             <div className="mf-settings">
               {!guest && <Continuity current={current}/>}
+              {!guest && <ProjectState/>}
               {!guest && <ProfileEditor/>}
               <h3>{guest ? "Temporary guest session" : "Separate profiles"}</h3>
               <p>Close OVI and launch with <code>--guest</code> for a disposable chat or <code>--profile ID</code> for a separate local history.
