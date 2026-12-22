@@ -1,5 +1,6 @@
 """Propose a user's own words after a committed turn. Never persist pending suggestions."""
 import os
+from hashlib import sha256
 import re
 
 from fastapi import APIRouter, HTTPException
@@ -10,6 +11,7 @@ from core.memory import database, explicit
 from core.memory.schema import Conversation, LearningPolicy, Message, SavedFact
 
 router = APIRouter(prefix="/api/learning")
+seen = set()
 
 
 class Policy(BaseModel):
@@ -80,15 +82,23 @@ async def suggest(text, message_id):
         if await paused(db):
             return None
         key = normalized(text)
+        digest = sha256((explicit.source() + "\0" + key).encode()).digest()
+        if digest in seen:
+            return None
         saved = await db.scalars(select(SavedFact.text).where(SavedFact.scope == proposal["label"]))
         if any(normalized(v) == key for v in saved):
             return None
-        # Reuse existing user turns for suppression. No rejected-fact store.
+        # Never search other chats to decide whether to repeat an offer.
+        current = await db.get(Message, message_id)
         previous = await db.scalars(select(Message.content).join(Conversation).where(
+            Message.conversation_id == current.conversation_id,
             Conversation.device_source == explicit.source(), Message.role == "user",
             Message.id != message_id).order_by(Message.timestamp.desc()).limit(200))
         if any(normalized(v) == key for v in previous):
             return None
+    if len(seen) >= 200:
+        seen.clear()
+    seen.add(digest)
     return dict(**proposal, message_id=message_id)
 
 

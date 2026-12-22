@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from core.memory import explicit, learning, controls
+from core.memory import explicit, learning, controls, continuity
 from core.memory.database import init_db, close_db
 from core.memory.short_term import memory_manager
 from core.config import settings
@@ -30,8 +30,10 @@ class Turn(BaseModel):
 @asynccontextmanager
 async def lifespan(app):
     await init_db()
+    learning.seen.clear()
     try:
         await explicit.backfill()
+        await continuity.purge()
         yield
     finally:
         await close_db()
@@ -61,13 +63,18 @@ def identity_reply(text: str) -> str | None:
 async def generate(turn):
     cid = turn.conversation_id or str(uuid4())
     try:
+        if explicit.SECRET.search(turn.message):
+            yield event(error="Remove sensitive credentials before sending.")
+            return
+        evidence = await continuity.answer(turn.message)
+        if evidence is not None:
+            yield event(delta=evidence)
+            yield event(done=True, transient=True)
+            return
         notice = await explicit.command(turn.message)
         if notice:
             yield event(delta=notice)
             yield event(done=True, memory=True)
-            return
-        if explicit.SECRET.search(turn.message):
-            yield event(error="Remove sensitive credentials before sending.")
             return
         reply = identity_reply(turn.message)
         name_query = re.search(r"\bmy (?:preferred )?name\b|\bcall me\b|\bwho am i\b|माझं नाव|माझे नाव|मला काय म्हण", turn.message, re.I)
@@ -147,6 +154,7 @@ def create_app():
     app.include_router(explicit.router)
     app.include_router(learning.router)
     app.include_router(controls.router)
+    app.include_router(continuity.router)
     app.include_router(profile.router)
 
     @app.get("/health")
@@ -155,30 +163,22 @@ def create_app():
 
     @app.get("/api/chat/sessions")
     async def sessions():
+        await continuity.purge()
         return await memory_manager.get_conversations(source=explicit.source())
 
     @app.get("/api/chat/history/{cid}")
     async def history(cid: str):
+        await continuity.purge()
         return await memory_manager.get_history(cid, limit=None, source=explicit.source())
 
     @app.delete("/api/chat/history/{cid}")
     async def delete_transcript(cid: str):
-        from sqlalchemy import select, delete, text
-        from core.memory import database
-        from core.memory.schema import Conversation, Message, TurnUse
-        async with database.AsyncSessionLocal.begin() as db:
-            await db.execute(text("BEGIN IMMEDIATE"))
-            row = await db.get(Conversation, cid)
-            if not row or row.device_source != explicit.source():
-                raise HTTPException(404, "Conversation not found")
-            ids = select(Message.id).where(Message.conversation_id == cid)
-            await db.execute(delete(TurnUse).where(TurnUse.message_id.in_(ids)))
-            await db.delete(row)
-            await explicit.invalidate(db, explicit.source() if explicit.project() else "personal")
+        await continuity.remove(cid)
         return {"deleted": True}
 
     @app.post("/api/chat/stream")
     async def chat(turn: Turn):
+        await continuity.purge()
         if turn.conversation_id and not await memory_manager.get_history(
                 turn.conversation_id, limit=1, source=explicit.source()):
             raise HTTPException(404, "Conversation not found")

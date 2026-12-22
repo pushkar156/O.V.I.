@@ -55,6 +55,13 @@ class SavedFact(Base):
     updated = Column(DateTime, nullable=False)
 
 
+class RecallPolicy(Base):
+    __tablename__ = "recall_policy"
+    conversation_id = Column(String, primary_key=True)
+    allowed = Column(Integer, nullable=False, default=0)
+    expires = Column(DateTime, nullable=True)
+
+
 class TurnUse(Base):
     __tablename__ = "turn_memory_use"
     message_id = Column(String, primary_key=True)

@@ -3,7 +3,7 @@ export const localDesktop = process.env.NEXT_PUBLIC_OVI_LOCAL === "1";
 export type Session = { id: string; title: string };
 export type Offer = { text: string; scope: string; label: string; message_id: string };
 export type Recall = { id: number; reason: string; scope: string };
-export type TurnDetails = { suggestion?: Offer; used?: Recall[] };
+export type TurnDetails = { suggestion?: Offer; used?: Recall[]; transient?: boolean };
 export type HistoryLine = { role: "user" | "assistant"; content: string };
 
 export async function streamTurn(message: string, conversation_id: string | undefined,
@@ -30,8 +30,8 @@ export async function streamTurn(message: string, conversation_id: string | unde
         if (item.warning) warn(item.warning);
         if (item.delta) append(item.delta);
         if (item.done) {
-          finish({ suggestion: item.suggestion, used: item.used });
-          return item.memory ? null : item.conversation_id;
+          finish({ suggestion: item.suggestion, used: item.used, transient: item.transient });
+          return item.memory || item.transient ? null : item.conversation_id;
         }
       }
     }

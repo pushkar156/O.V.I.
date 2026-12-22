@@ -5,6 +5,7 @@ import type { Session } from "@/lib/local-chat";
 import { Icon } from "./Icons";
 import { Markdown } from "./Markdown";
 import { ProfileEditor } from "./Profile";
+import { Continuity } from "./Continuity";
 import { Suggestion } from "./Suggestion";
 import type { ChatMessage } from "./types";
 import { Preview, PreviewSidebar, Ribbon } from "./FusionPreviews";
@@ -95,7 +96,7 @@ function Chat({ data, draft, edit, settings }: {
           <div key={m.id} className="mf-bubble">{m.text}</div> :
           m.role === "assistant" && <article key={m.id} data-assistant-message="">
             <strong className="mf-brand"><Mark/>OVI</strong>
-            <Markdown text={m.text}/>
+            {m.details?.transient ? <div style={{whiteSpace:"pre-wrap"}}>{m.text}</div> : <Markdown text={m.text}/>}
             {!!m.details?.used?.length && <details className="mf-learn">
               <summary>Memory context · {m.details.used.length}</summary>
               {m.details.used.map(row => <p key={row.id}>#{row.id} · {row.scope} · {row.reason}</p>)}
@@ -210,6 +211,7 @@ export function FusionDesktop(props: Props) {
           page === "Settings" ? <>
             <div className="mf-heading"><h1>Settings</h1></div>
             <div className="mf-settings">
+              {!guest && <Continuity current={current}/>}
               {!guest && <ProfileEditor/>}
               <h3>{guest ? "Temporary guest session" : "Separate profiles"}</h3>
               <p>Close OVI and launch with <code>--guest</code> for a disposable chat or <code>--profile ID</code> for a separate local history.
